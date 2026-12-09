@@ -16,6 +16,14 @@ import { dataDirectory, json, writePrivateJson, type TenantConfig } from './conf
 import { WalletService } from './wallet-service.js';
 import { loadSDL } from './sdl-service.js';
 
+function networkRequestError(check: 'RPC' | 'gRPC', endpoint: URL, error: unknown): Error {
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  const detail = cause instanceof Error ? cause.message : String(cause);
+  return new Error(`Akash ${check} request to ${endpoint.origin} failed: ${detail}`, {
+    cause: error,
+  });
+}
+
 export function address(value: string): string {
   const decoded = fromBech32(value, 90);
   if (decoded.prefix !== 'akash' || decoded.data.length !== 20)
@@ -71,15 +79,22 @@ export class TenantService {
     return address(wallet.address);
   }
   async verifyNetwork() {
-    const response = await fetch(new URL('/status', this.config.rpc), {
+    const rpcStatus = new URL('/status', this.config.rpc);
+    const response = await fetch(rpcStatus, {
       signal: AbortSignal.timeout(15_000),
+    }).catch((error: unknown) => {
+      throw networkRequestError('RPC', rpcStatus, error);
     });
     if (!response.ok) throw new Error(`RPC status returned HTTP ${response.status}.`);
     const status = (await response.json()) as {
       result?: { node_info?: { network?: string }; sync_info?: { catching_up?: boolean } };
     };
     const rpcChain = status.result?.node_info?.network;
-    const latest = await this.sdk.cosmos.base.tendermint.v1beta1.getLatestBlock({});
+    const latest = await this.sdk.cosmos.base.tendermint.v1beta1
+      .getLatestBlock({})
+      .catch((error: unknown) => {
+        throw networkRequestError('gRPC', new URL(this.config.grpc), error);
+      });
     const grpcChain = latest.block?.header?.chainId ?? latest.sdkBlock?.header?.chainId;
     if (rpcChain !== this.config.network || grpcChain !== this.config.network)
       throw new Error(

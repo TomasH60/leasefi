@@ -23,10 +23,10 @@ After updating the source, run `npm run build` again.
 
 ```sh
 leasefi config show
-leasefi config set network sandbox-2
-leasefi config set rpc https://rpc.sandbox-2.aksh.pw:443
-leasefi config set grpc https://grpc.sandbox-2.aksh.pw:443
-leasefi config set walletFile /absolute/path/to/wallet.json
+leasefi config set akash.network sandbox-2
+leasefi config set akash.rpc https://rpc.sandbox-2.aksh.pw:443
+leasefi config set akash.grpc https://grpc.sandbox-2.aksh.pw:443
+leasefi config set akash.walletFile /absolute/path/to/wallet.json
 leasefi doctor
 leasefi provider status akash1_PROVIDER_ADDRESS
 ```
@@ -37,8 +37,13 @@ endpoints automatically. Set all three of network/RPC/gRPC when changing network
 Tenant commands verify RPC and gRPC chain identity before submission. No mainnet
 transactions are needed to test this workflow.
 
-Saved keys: `network`, `rpc`, `grpc`, `gasPrice`, `walletFile`, `provider`, `providerCa`.
-`provider` is the default for `provider status`; deployment bid selection is explicit.
+The `akash` section holds `network`, `rpc`, `grpc`, `gasPrice`, `walletFile`,
+`provider`, and `providerCa`. The `evm` section holds `rpc` and `optionsRegistry`.
+Both sections live in one `config.json`, and `leasefi config show` prints its
+effective values in the same shape. Existing flat files continue working and
+are converted the next time you run `config set`.
+
+`akash.provider` is the default for `provider status`; deployment bid selection is explicit.
 Environment overrides: `LEASEFI_NETWORK`, `LEASEFI_RPC_URL`, `LEASEFI_GRPC_URL`,
 `LEASEFI_GAS_PRICE`, `LEASEFI_WALLET_FILE`, `LEASEFI_PROVIDER`, `LEASEFI_PROVIDER_CA`.
 Existing wallet commands and bridge sending also respect the saved wallet path.
@@ -54,6 +59,75 @@ Set `LEASEFI_CONFIG_DIR` to your existing configuration directory and
 `LEASEFI_WALLET_FILE` to your existing encrypted wallet file to reuse them. Update shell
 scripts to use `leasefi` and the `LEASEFI_*` environment variables, then rerun `npm link`
 from the project root to install the renamed command.
+
+## List compute option claims from Anvil
+
+Set the EVM RPC and the deployed compute options registry address, then pass the
+public wallet address you want to inspect.
+
+```sh
+leasefi config set evm.rpc http://127.0.0.1:8545
+leasefi config set evm.optionsRegistry "$REGISTRY_ADDRESS"
+leasefi claim list "$EVM_WALLET_ADDRESS"
+```
+
+Override the saved values with `LEASEFI_OPTIONS_RPC_URL` and
+`LEASEFI_OPTIONS_REGISTRY`, or with `--evm-rpc` and `--registry`. The command
+uses public RPC reads, so it needs no private key, wallet file, or wallet
+password. These settings are separate from the Akash and bridge connections.
+
+The output is a JSON object keyed by registry-wide claim ID. Each value contains
+exactly the fields from the market's `claims(claimId)` getter: `exerciser`,
+`provider`, `tokenId`, `positionId`, `strike`, `akashTenantAddress`, and
+`akashProviderAddress`. The provider’s Akash address comes from the mint position
+assigned at exercise.
+The command includes claims where the wallet is the exerciser or assigned provider.
+Integer values are decimal strings to preserve their full precision. A wallet
+with no claims returns `{}`.
+
+Register a local order using the tenant or provider's public EVM address and
+claim ID. Registration requires no wallet file or password.
+
+```sh
+leasefi claim register "$EVM_WALLET_ADDRESS" 1
+```
+
+The command returns `orderId`, the local record, and its path in the profile's `claims/`
+directory. It uses the same read-only lookup as `claim list`, then selects the
+requested claim from the results and saves it locally. Registration is scoped
+to the chain, registry, claim ID, and EVM wallet. A duplicate registration is
+rejected and prints the existing order ID. No transaction is submitted.
+
+List the orders saved in the current LeaseFi profile, then open a checklist using
+an `orderId` from the JSON output. `order status` also checks live Akash connectivity for pending orders.
+
+```sh
+leasefi order list
+leasefi order status "$ORDER_ID"
+```
+
+Each order in the list includes its saved contract fields under `claim`.
+`order status` prints those fields alongside the delivery window and checklist.
+The checklist uses `[✓]` for completed checks, `[✗]` for failed checks, and `[ ]`
+for pending steps.
+For pending orders, `Tenant wallet ready` checks that the configured encrypted
+Akash wallet unlocks with `LEASEFI_WALLET_PASSWORD` and derives the claim's
+`akashTenantAddress`. Use `akash.walletFile` or `LEASEFI_WALLET_FILE` to select
+that wallet. `Akash network and provider reachable` checks the configured RPC
+and gRPC chain IDs, RPC sync status, and the gateway status of the provider in
+the saved claim. The checklist also shows funding, certificates, YAML validation,
+provider setup, and lease startup.
+Use the `orderId` printed by `claim register`. In existing records, this is the
+`id` field.
+
+Remove a saved order from the current profile using its local ID.
+
+```sh
+leasefi order remove "$ORDER_ID"
+```
+
+This works offline and deletes the local record. The on-chain claim can be
+registered again.
 
 ## Wallet, funding, and certificates
 

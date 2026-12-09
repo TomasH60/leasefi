@@ -18,6 +18,7 @@
   ],
   "scripts": {
     "dev": "node --import tsx bin/dev.js",
+    "prebuild": "node -e \"require('node:fs').rmSync('dist/commands', { recursive: true, force: true })\"",
     "build": "tsc",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
@@ -32,7 +33,7 @@
     "topicSeparator": " ",
     "topics": {
       "config": {
-        "description": "Configure tenant networks and wallet selection"
+        "description": "Configure chain connections and wallets"
       },
       "wallet": {
         "description": "Create, import, inspect and fund wallet accounts"
@@ -45,6 +46,12 @@
       },
       "deployment": {
         "description": "Create, run, inspect and close tenant workloads"
+      },
+      "claim": {
+        "description": "Read compute option claims from an EVM chain"
+      },
+      "order": {
+        "description": "Manage local orders for registered claims"
       },
       "lease": {
         "description": "Inspect leases and accept provider bids"

@@ -21,6 +21,8 @@ function run(...args: string[]) {
       ...process.env,
       LEASEFI_CONFIG_DIR: directory,
       LEASEFI_NETWORK: '',
+      LEASEFI_OPTIONS_RPC_URL: '',
+      LEASEFI_OPTIONS_REGISTRY: '',
       LEASEFI_WALLET_PASSWORD: '',
       LEASEFI_WALLET_FILE: '',
     },
@@ -46,9 +48,12 @@ describe('tenant CLI', { timeout: 45_000 }, () => {
     expect(result.stderr).not.toContain('ENOENT');
   });
   it('saves configuration and validates a generated SDL through the CLI', () => {
-    const configured = run('config', 'set', 'network', 'test-chain');
+    const configured = run('config', 'set', 'akash.network', 'test-chain');
     expect(configured.status, configured.stderr).toBe(0);
-    expect(JSON.parse(run('config', 'show').stdout).network).toBe('test-chain');
+    expect(JSON.parse(run('config', 'show').stdout)).toMatchObject({
+      akash: { network: 'test-chain' },
+      evm: {},
+    });
     const file = join(directory, 'web.yaml');
     expect(run('deployment', 'init', file).status).toBe(0);
     const validate = run('deployment', 'validate', file);

@@ -38,9 +38,9 @@ wallets. Keep the password available in this terminal for signing commands.
 ## Select the same network and provider
 
 ```sh
-leasefi config set network sandbox-2
-leasefi config set rpc https://rpc.sandbox-2.aksh.pw:443
-leasefi config set grpc https://grpc.sandbox-2.aksh.pw:443
+leasefi config set akash.network sandbox-2
+leasefi config set akash.rpc https://rpc.sandbox-2.aksh.pw:443
+leasefi config set akash.grpc https://grpc.sandbox-2.aksh.pw:443
 leasefi config show
 leasefi wallet balance
 export PROVIDER="REPLACE_WITH_PROVIDER_ADDRESS"

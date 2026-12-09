@@ -7,11 +7,47 @@ import { readClaimDelivery, type listOptionClaims } from './options-claims-servi
 
 type Claims = Awaited<ReturnType<typeof listOptionClaims>>;
 const orderIdPattern = /^[0-9a-f]{64}$/;
+export const orderRoles = ['tenant', 'provider'] as const;
+type OrderRole = (typeof orderRoles)[number];
+
+function claimRoles(
+  wallet: Address,
+  claim: { exerciser: Address; provider: Address },
+): OrderRole[] {
+  const roles: OrderRole[] = [];
+  if (isAddressEqual(claim.exerciser, wallet)) roles.push('tenant');
+  if (isAddressEqual(claim.provider, wallet)) roles.push('provider');
+  return roles;
+}
+
+function orderRole(record: SavedClaimRegistration): OrderRole {
+  if (record.role) return record.role;
+  // Older orders used the tenant checklist for a wallet that matched both roles.
+  const [role] = claimRoles(record.wallet, record.claim);
+  if (!role) throw new Error(`The wallet on order ${record.id} does not match the saved claim.`);
+  return role;
+}
+
+function duplicateClaimError(
+  previous: SavedClaimRegistration,
+  claimId: bigint,
+  exerciseTxHash: string,
+) {
+  if (previous.claim.exerciseTxHash !== exerciseTxHash) {
+    return new Error(
+      `Local registration at ${claimRegistrationPath(previous.id)} refers to a different exercise transaction.`,
+    );
+  }
+  return new Error(
+    `Claim #${claimId} is already registered for this wallet as ${orderRole(previous)}. View the existing order with leasefi order status ${previous.id}`,
+  );
+}
 
 export async function registerClaim(
   rpc: string,
   { chainId, blockNumber, registry, wallet, claims }: Claims,
   claimId: bigint,
+  requestedRole?: OrderRole,
 ) {
   const matches = claims.filter((claim) => claim.claimId === claimId);
   if (matches.length > 1) {
@@ -22,6 +58,22 @@ export async function registerClaim(
   const match = matches[0];
   if (!match) throw new Error('No matching claim for this wallet in the configured registry.');
   const { market, exerciseTxHash, claim: terms } = match;
+  const roles = claimRoles(wallet, terms);
+  const role = requestedRole ?? (roles.length === 1 ? roles[0] : undefined);
+  if (!role) {
+    if (roles.length === 0) throw new Error('The wallet does not match either role on this claim.');
+    throw new Error(
+      'This wallet is both tenant and provider. Pass --role tenant or --role provider.',
+    );
+  }
+  if (!roles.includes(role)) throw new Error(`The wallet is not the ${role} on this claim.`);
+
+  const key = `${chainId}/${registry.toLowerCase()}/${claimId}/${wallet.toLowerCase()}`;
+  const legacyId = createHash('sha256').update(key).digest('hex');
+  const legacy = await readSavedClaimRegistration(legacyId);
+  if (legacy && orderRole(legacy) === role)
+    throw duplicateClaimError(legacy, claimId, exerciseTxHash);
+
   const { slotStart, slotEnd, deliveryConfirmed } = await readClaimDelivery(
     rpc,
     blockNumber,
@@ -32,19 +84,15 @@ export async function registerClaim(
     market,
     claimId,
     exerciseTxHash,
-    roles: [
-      ...(isAddressEqual(terms.exerciser, wallet) ? ['tenant'] : []),
-      ...(isAddressEqual(terms.provider, wallet) ? ['provider'] : []),
-    ],
+    roles,
     slotStart,
     slotEnd,
     deliveryConfirmed,
   };
-  const id = createHash('sha256')
-    .update(`${chainId}/${registry.toLowerCase()}/${claim.claimId}/${wallet.toLowerCase()}`)
-    .digest('hex');
+  const id = createHash('sha256').update(`${key}/${role}`).digest('hex');
   const record = {
     id,
+    role,
     status: 'registered',
     registeredAt: new Date().toISOString(),
     chainId,
@@ -64,16 +112,8 @@ export async function registerClaim(
     return { created: true, orderId: id, path, record };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    const previous = JSON.parse(await readFile(path, 'utf8')) as typeof record;
-    if (previous.claim.exerciseTxHash !== claim.exerciseTxHash) {
-      throw new Error(`Local registration at ${path} refers to a different exercise transaction.`, {
-        cause: error,
-      });
-    }
-    throw new Error(
-      `Claim #${claimId} is already registered for this wallet. View the existing order with leasefi order status ${id}`,
-      { cause: error },
-    );
+    const previous = await readClaimRegistration(id);
+    throw duplicateClaimError(previous, claimId, exerciseTxHash);
   } finally {
     await rm(temporary, { force: true });
   }
@@ -81,6 +121,7 @@ export async function registerClaim(
 
 interface SavedClaimRegistration {
   id: string;
+  role?: OrderRole;
   registeredAt: string;
   chainId: number;
   registry: Address;
@@ -138,10 +179,10 @@ async function readSavedClaimRegistration(
   }
 }
 
-export async function readClaimRegistration(orderId: string): Promise<SavedClaimRegistration> {
+export async function readClaimRegistration(orderId: string) {
   const record = await readSavedClaimRegistration(orderId);
   if (!record) throw orderNotFound(orderId);
-  return record;
+  return { ...record, role: orderRole(record) };
 }
 
 export async function removeClaimRegistration(orderId: string): Promise<void> {
@@ -171,6 +212,7 @@ export async function listClaimRegistrations() {
     if (!record) continue;
     orders.push({
       orderId,
+      role: orderRole(record),
       registeredAt: record.registeredAt,
       chainId: record.chainId,
       registry: record.registry,

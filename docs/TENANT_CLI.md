@@ -95,8 +95,11 @@ leasefi claim register "$EVM_WALLET_ADDRESS" 1
 The command returns `orderId`, the local record, and its path in the profile's `claims/`
 directory. It uses the same read-only lookup as `claim list`, then selects the
 requested claim from the results and saves it locally. Registration is scoped
-to the chain, registry, claim ID, and EVM wallet. A duplicate registration is
-rejected and prints the existing order ID. No transaction is submitted.
+to the chain, registry, claim ID, EVM wallet, and order role. LeaseFi infers
+`tenant` from the claim's EVM exerciser and `provider` from the assigned EVM
+provider. If the wallet matches both, run `claim register` with `--role tenant`
+or `--role provider` to create the corresponding order. A duplicate for the
+same role is rejected and prints the existing order ID.
 
 List the orders saved in the current LeaseFi profile, then open a checklist using
 an `orderId` from the JSON output. `order status` also checks live Akash connectivity for pending orders.
@@ -115,10 +118,14 @@ Akash wallet unlocks with `LEASEFI_WALLET_PASSWORD` and derives the claim's
 `akashTenantAddress`. Use `akash.walletFile` or `LEASEFI_WALLET_FILE` to select
 that wallet. `Akash network and provider reachable` checks the configured RPC
 and gRPC chain IDs, RPC sync status, and the gateway status of the provider in
-the saved claim. The checklist also shows funding, certificates, YAML validation,
-provider setup, and lease startup.
-Use the `orderId` printed by `claim register`. In existing records, this is the
-`id` field.
+the saved claim. Tenant orders show funding, client certificate, deployment YAML,
+and lease startup. Provider orders use the [local provider setup guide](Akash%20local%20network%20deployment%20setup.md),
+with manual steps for Kubernetes, the Akash operators, wallet and AKT funding,
+Helm configuration, the provider service, tenant-side API access, and bidding.
+
+Use the `orderId` printed by `claim register`. Existing orders keep their IDs.
+If an older order's wallet matched both roles, LeaseFi treats that order as a
+tenant order and allows a separate provider registration.
 
 Remove a saved order from the current profile using its local ID.
 

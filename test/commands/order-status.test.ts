@@ -27,6 +27,8 @@ vi.mock('@akashnetwork/chain-sdk', () => ({
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const orderId = 'a'.repeat(64);
 const provider = 'akash1wxr49evm8hddnx9ujsdtd86gk46s7ejnccqfmy';
+const tenantEvm = '0x1111111111111111111111111111111111111111';
+const providerEvm = '0x2222222222222222222222222222222222222222';
 let directory: string;
 let output: string[];
 
@@ -52,13 +54,23 @@ beforeEach(async () => {
     provider: { owner: provider, hostUri: 'https://provider.example.test:8443' },
   });
   sdk.getStatus.mockResolvedValue({ errors: [] });
-  const claimsDirectory = join(directory, 'claims');
-  await mkdir(claimsDirectory);
+  await mkdir(join(directory, 'claims'));
+  await saveOrder(tenantEvm);
+  output = [];
+  vi.spyOn(console, 'log').mockImplementation((message) => {
+    output.push(stripVTControlCharacters(String(message)));
+  });
+});
+
+async function saveOrder(wallet: string) {
   await writeFile(
-    join(claimsDirectory, `${orderId}.json`),
+    join(directory, 'claims', `${orderId}.json`),
     JSON.stringify({
       id: orderId,
+      wallet,
       claim: {
+        exerciser: tenantEvm,
+        provider: providerEvm,
         claimId: '1',
         slotStart: '0',
         slotEnd: '3600',
@@ -67,11 +79,7 @@ beforeEach(async () => {
       },
     }),
   );
-  output = [];
-  vi.spyOn(console, 'log').mockImplementation((message) => {
-    output.push(stripVTControlCharacters(String(message)));
-  });
-});
+}
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -86,6 +94,20 @@ it('checks the saved claim provider on the configured Akash network', async () =
   expect(sdk.getProvider).toHaveBeenCalledWith({ owner: provider });
   expect(sdk.getStatus).toHaveBeenCalledOnce();
   expect(output).toContain(`[✓] Akash network and provider reachable · sandbox-2 · ${provider}`);
+  expect(output).toContain(`Order ${orderId} · tenant`);
+  expect(output.join('\n')).toContain('Tenant client certificate published');
+  expect(output.join('\n')).not.toContain('Kubernetes cluster ready');
+});
+
+it('shows provider setup from the saved wallet role', async () => {
+  await saveOrder(providerEvm);
+  await OrderStatus.run([orderId], root);
+  expect(output).toContain(`Order ${orderId} · provider`);
+  expect(output).toContain(`[✓] Akash provider address recorded · ${provider}`);
+  expect(output.join('\n')).toContain('Kubernetes cluster ready');
+  expect(output.join('\n')).toContain('Provider Helm values configured');
+  expect(output.join('\n')).not.toContain('Tenant wallet ready');
+  expect(output.join('\n')).not.toContain('ACT deposit');
 });
 
 it('marks the step failed when gRPC reports a different network', async () => {

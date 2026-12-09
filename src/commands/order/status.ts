@@ -60,6 +60,51 @@ async function checkAkashReachability(provider: string | undefined): Promise<Ord
   }
 }
 
+const tenantPreparation: OrderStep[] = [
+  { label: 'AKT fees and ACT deposit funded', state: 'pending', detail: 'leasefi wallet balance' },
+  { label: 'Tenant client certificate published', state: 'pending', detail: 'leasefi cert status' },
+  {
+    label: 'Deployment YAML prepared and validated',
+    state: 'pending',
+    detail: 'leasefi deployment validate <file>',
+  },
+];
+
+const providerPreparation: OrderStep[] = [
+  { label: 'Kubernetes cluster ready', state: 'pending', detail: 'kubectl get nodes' },
+  {
+    label: 'Akash operators ready',
+    state: 'pending',
+    detail: 'kubectl -n akash-services get deployments',
+  },
+  {
+    label: 'Provider wallet imported',
+    state: 'pending',
+    detail: 'provider-services keys show <key-name> -a',
+  },
+  {
+    label: 'Provider AKT funded for fees and bids',
+    state: 'pending',
+    detail: 'provider-services query bank balances <address>',
+  },
+  {
+    label: 'Provider Helm values configured',
+    state: 'pending',
+    detail: '~/akash-lab/provider.yaml',
+  },
+  {
+    label: 'Provider service running',
+    state: 'pending',
+    detail: 'kubectl -n akash-services rollout status statefulset/akash-provider',
+  },
+  {
+    label: 'Provider API reachable from tenant',
+    state: 'pending',
+    detail: 'verify TCP ports 8443 and 8444 from the tenant machine',
+  },
+  { label: 'Bid submitted for the tenant deployment', state: 'pending' },
+];
+
 export default class OrderStatus extends Command {
   static override description = 'Show the saved claim and fulfillment checklist for a local order';
   static override args = {
@@ -72,44 +117,30 @@ export default class OrderStatus extends Command {
   async run() {
     const { args } = await this.parse(OrderStatus);
     const record = await readClaimRegistration(args.orderId);
-    const { claim } = record;
+    const { claim, role } = record;
     const fulfilled = claim.deliveryConfirmed;
+    const akashAddress = role === 'tenant' ? claim.akashTenantAddress : claim.akashProviderAddress;
     const steps: OrderStep[] = [
       { label: 'Exercise recorded', state: 'complete', detail: claim.exerciseTxHash },
       { label: 'Claim registered locally', state: 'complete' },
       {
-        label: 'Akash tenant address recorded',
-        state: claim.akashTenantAddress ? 'complete' : 'failed',
-        detail: claim.akashTenantAddress,
+        label: `Akash ${role} address recorded`,
+        state: akashAddress ? 'complete' : 'failed',
+        ...(akashAddress ? { detail: akashAddress } : {}),
       },
     ];
     // The local snapshot proves confirmation only if the claim was already confirmed at registration.
     if (!fulfilled) {
+      if (role === 'tenant') steps.push(await checkTenantWallet(claim.akashTenantAddress));
       steps.push(
-        await checkTenantWallet(claim.akashTenantAddress),
         await checkAkashReachability(claim.akashProviderAddress),
-        {
-          label: 'AKT fees and ACT deposit funded',
-          state: 'pending',
-          detail: 'leasefi wallet balance',
-        },
-        {
-          label: 'Tenant client certificate published',
-          state: 'pending',
-          detail: 'leasefi cert status',
-        },
-        {
-          label: 'Deployment YAML prepared and validated',
-          state: 'pending',
-          detail: 'leasefi deployment validate <file>',
-        },
-        { label: 'Provider setup ready', state: 'pending' },
+        ...(role === 'tenant' ? tenantPreparation : providerPreparation),
         { label: 'Lease started', state: 'pending' },
       );
     }
     steps.push({ label: 'Delivery confirmed', state: fulfilled ? 'complete' : 'pending' });
 
-    this.log(`Order ${record.id}`);
+    this.log(`Order ${record.id} · ${role}`);
     this.log(`Claim #${claim.claimId} · ${claim.market}`);
     const start = new Date(Number(claim.slotStart) * 1000).toISOString();
     const end = new Date(Number(claim.slotEnd) * 1000).toISOString();

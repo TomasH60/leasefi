@@ -108,6 +108,13 @@ it('checks the saved claim provider on the configured Akash network', async () =
   expect(output.join('\n')).toContain('Tenant client certificate published');
   expect(output.join('\n')).not.toContain('Kubernetes cluster ready');
   expect(kubectl).not.toHaveBeenCalled();
+  expect(output.join('\n').match(/Docs · /g)).toHaveLength(2);
+  expect(output.join('\n')).toMatch(
+    /\[✗\] Akash tenant address recorded\n {2}Docs · https:\/\/github\.com\/[^\n]+#list-compute-option-claims-from-anvil/,
+  );
+  expect(output).toContain(
+    '  Docs · https://tomash60.github.io/leasefi/use-leasefi/#import-the-prepared-wallet',
+  );
 });
 
 it('shows provider setup from the saved wallet role', async () => {
@@ -145,12 +152,21 @@ it('runs provider PC diagnostics and skips the gateway when registration is miss
   );
   expect(output).toContain('  [✓] Provider service running');
   expect(output).toContain('  [✗] Provider init logs · Init reported insufficient funds or fees');
+  expect(output).toContain(
+    '    Docs · https://tomash60.github.io/leasefi/guides/provider-service/#step-4-create-and-fund-the-provider-wallet-optional',
+  );
   expect(output.join('\n')).not.toContain('private log data');
   expect(output).toContain(
     '  [✗] Provider registered on Akash · Could not query sandbox-2: invalid provider: address not found',
   );
   expect(output).toContain(
     '  [ ] Provider gateway reachable · Waiting for on-chain provider registration',
+  );
+  expect(output.join('\n')).toContain(
+    '  [✗] Provider registered on Akash · Could not query sandbox-2: invalid provider: address not found\n' +
+      '    Docs · https://tomash60.github.io/leasefi/guides/provider-service/#step-6-install-and-verify-the-provider\n' +
+      '  [ ] Provider gateway reachable · Waiting for on-chain provider registration\n' +
+      '[ ] Kubernetes cluster ready · kubectl get nodes',
   );
   expect(sdk.getStatus).not.toHaveBeenCalled();
 });
@@ -162,6 +178,9 @@ it('marks the step failed when gRPC reports a different network', async () => {
   expect(output).toContain(
     '[✗] Akash network and provider reachable · Network mismatch: expected sandbox-2, RPC=sandbox-2, gRPC=akashnet-2.',
   );
+  expect(output).toContain(
+    '    Docs · https://tomash60.github.io/leasefi/use-leasefi/#select-the-same-network-and-provider',
+  );
 });
 
 it('reports when the assigned provider gateway is unavailable', async () => {
@@ -169,6 +188,9 @@ it('reports when the assigned provider gateway is unavailable', async () => {
   await OrderStatus.run([orderId], root);
   expect(output).toContain(
     `[✗] Akash network and provider reachable · Provider ${provider} is unavailable: Connection refused`,
+  );
+  expect(output).toContain(
+    '    Docs · https://tomash60.github.io/leasefi/guides/tenant-setup/#test-from-the-tenant',
   );
   expect(output).toContain('[ ] Delivery confirmed');
 });

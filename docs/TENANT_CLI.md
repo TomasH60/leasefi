@@ -116,12 +116,12 @@ for pending steps.
 For pending orders, `Tenant wallet ready` checks that the configured encrypted
 Akash wallet unlocks with `LEASEFI_WALLET_PASSWORD` and derives the claim's
 `akashTenantAddress`. Use `akash.walletFile` or `LEASEFI_WALLET_FILE` to select
-that wallet. `Akash network and provider reachable` checks the configured RPC
-and gRPC chain IDs, RPC sync status, and the gateway status of the provider in
-the saved claim. Tenant orders show funding, client certificate, deployment YAML,
-and lease startup. Provider orders use the [local provider setup guide](Akash%20local%20network%20deployment%20setup.md),
-with manual steps for Kubernetes, the Akash operators, wallet and AKT funding,
-Helm configuration, the provider service, tenant-side API access, and bidding.
+that wallet. `Akash network and provider reachable` shows the chain connection,
+on-chain provider registration, and provider gateway as substeps. On a provider
+order, it also inspects the local Helm values, Kubernetes rollout, and init logs
+on the machine running the command. Tenant orders show funding, client
+certificate, deployment YAML, and lease startup. The [local provider setup guide](Akash%20local%20network%20deployment%20setup.md)
+covers the remaining provider steps.
 
 Use the `orderId` printed by `claim register`. Existing orders keep their IDs.
 If an older order's wallet matched both roles, LeaseFi treats that order as a

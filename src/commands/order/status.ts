@@ -1,3 +1,9 @@
+import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { yaml } from '@akashnetwork/chain-sdk';
 import { Args, Command } from '@oclif/core';
 import chalk from 'chalk';
 import { getConfiguredWalletPath, getWalletPassword } from '../../lib/wallet-flags.js';
@@ -11,6 +17,7 @@ interface OrderStep {
   label: string;
   state: 'complete' | 'failed' | 'pending';
   detail?: string;
+  substeps?: OrderStep[];
 }
 
 async function checkTenantWallet(expectedAddress: string): Promise<OrderStep> {
@@ -36,11 +43,29 @@ async function checkTenantWallet(expectedAddress: string): Promise<OrderStep> {
   }
 }
 
-async function checkAkashReachability(provider: string | undefined): Promise<OrderStep> {
-  const label = 'Akash network and provider reachable';
-  if (!provider) {
-    return { label, state: 'failed', detail: 'Claim is missing the Akash provider address.' };
+async function checkAkashReachability(
+  provider: string | undefined,
+  role: 'tenant' | 'provider',
+): Promise<OrderStep> {
+  const network: OrderStep = { label: 'Akash RPC and gRPC network', state: 'pending' };
+  const registration: OrderStep = {
+    label: 'Provider registered on Akash',
+    state: 'pending',
+    detail: 'Waiting for Akash network verification',
+  };
+  const gateway: OrderStep = {
+    label: 'Provider gateway reachable',
+    state: 'pending',
+    detail: 'Waiting for on-chain provider registration',
+  };
+  const step = {
+    label: 'Akash network and provider reachable',
+    substeps: [network, registration, gateway],
+  };
+  if (role === 'provider') {
+    step.substeps.unshift(...(await checkLocalProviderSetup(provider)));
   }
+  let current = network;
   try {
     const config = await readConfig();
     const tenant = new TenantService(config);
@@ -49,15 +74,106 @@ async function checkAkashReachability(provider: string | undefined): Promise<Ord
     } finally {
       await tenant.dispose();
     }
-    const status = await new AkashService(undefined, {
+    Object.assign(network, { state: 'complete', detail: config.network });
+    current = registration;
+    if (!provider) throw new Error('Claim is missing the Akash provider address.');
+    const akash = new AkashService(undefined, {
       name: config.network,
       grpcEndpoint: config.grpc,
-    }).getProviderStatus(provider);
-    return { label, state: 'complete', detail: `${status.network} · ${status.provider}` };
+    });
+    const record = await akash.getProviderRegistration(provider);
+    Object.assign(registration, { state: 'complete', detail: provider });
+    current = gateway;
+    await akash.checkProviderGateway(record);
+    Object.assign(gateway, { state: 'complete', detail: 'gRPC port 8444' });
+    return { ...step, state: 'complete', detail: `${config.network} · ${provider}` };
   } catch (error) {
     if (!(error instanceof Error)) throw error;
-    return { label, state: 'failed', detail: error.message };
+    Object.assign(current, { state: 'failed', detail: error.message });
+    return { ...step, state: 'failed', detail: error.message };
   }
+}
+
+async function checkProviderHelmValues(provider: string | undefined): Promise<OrderStep> {
+  const label = 'Provider Helm values configured';
+  const path = join(homedir(), 'akash-lab', 'provider.yaml');
+  let source: string;
+  try {
+    source = await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { label, state: 'pending', detail: `Local file missing: ${path}` };
+    }
+    return { label, state: 'failed', detail: `Could not read ${path}` };
+  }
+  try {
+    const values = yaml.raw<{ from?: string; chainid?: string; node?: string }>(source);
+    const config = await readConfig();
+    if (values?.from !== provider || !provider) {
+      return {
+        label,
+        state: 'failed',
+        detail: `Set from in ${path} to the claim’s provider address.`,
+      };
+    }
+    if (values.chainid !== config.network) {
+      return { label, state: 'failed', detail: `Set chainid in ${path} to ${config.network}.` };
+    }
+    const node = new URL(values.node ?? '');
+    if (!['http:', 'https:'].includes(node.protocol)) throw new Error('Invalid RPC URL');
+    return { label, state: 'complete', detail: `${values.chainid} · ${node.origin}` };
+  } catch {
+    return { label, state: 'failed', detail: `Check the YAML and node RPC URL in ${path}.` };
+  }
+}
+
+const runCommand = promisify(execFile);
+
+async function checkLocalKubectl(
+  label: string,
+  args: string[],
+  summarize: (stdout: string) => Pick<OrderStep, 'state' | 'detail'>,
+): Promise<OrderStep> {
+  const command = `kubectl -n akash-services ${args.join(' ')}`;
+  try {
+    const { stdout } = await runCommand('kubectl', ['-n', 'akash-services', ...args], {
+      timeout: 8_000,
+    });
+    return { label, ...summarize(stdout) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { label, state: 'pending', detail: 'kubectl unavailable on this machine' };
+    }
+    return { label, state: 'failed', detail: `Could not complete: ${command}` };
+  }
+}
+
+function checkLocalProviderSetup(provider: string | undefined) {
+  return Promise.all([
+    checkProviderHelmValues(provider),
+    checkLocalKubectl(
+      'Provider service running',
+      ['rollout', 'status', 'statefulset/akash-provider', '--timeout=5s'],
+      () => ({ state: 'complete' }),
+    ),
+    checkLocalKubectl(
+      'Provider init logs',
+      ['logs', 'akash-provider-0', '-c', 'init', '--tail=100'],
+      (stdout) => {
+        // The init script traces shell commands. Report known errors without echoing its output.
+        if (/insufficient funds|insufficient fee|not enough funds/i.test(stdout)) {
+          return { state: 'failed', detail: 'Init reported insufficient funds or fees' };
+        }
+        if (/failed to decrypt private key|PROVIDER_ADDRESS variable is empty/i.test(stdout)) {
+          return { state: 'failed', detail: 'Init could not load the provider key' };
+        }
+        return {
+          state: 'complete',
+          detail: 'Logs retrieved. See the on-chain registration check below.',
+        };
+      },
+    ),
+  ]);
 }
 
 const tenantPreparation: OrderStep[] = [
@@ -86,16 +202,6 @@ const providerPreparation: OrderStep[] = [
     label: 'Provider AKT funded for fees and bids',
     state: 'pending',
     detail: 'provider-services query bank balances <address>',
-  },
-  {
-    label: 'Provider Helm values configured',
-    state: 'pending',
-    detail: '~/akash-lab/provider.yaml',
-  },
-  {
-    label: 'Provider service running',
-    state: 'pending',
-    detail: 'kubectl -n akash-services rollout status statefulset/akash-provider',
   },
   {
     label: 'Provider API reachable from tenant',
@@ -133,7 +239,7 @@ export default class OrderStatus extends Command {
     if (!fulfilled) {
       if (role === 'tenant') steps.push(await checkTenantWallet(claim.akashTenantAddress));
       steps.push(
-        await checkAkashReachability(claim.akashProviderAddress),
+        await checkAkashReachability(claim.akashProviderAddress, role),
         ...(role === 'tenant' ? tenantPreparation : providerPreparation),
         { label: 'Lease started', state: 'pending' },
       );
@@ -151,8 +257,12 @@ export default class OrderStatus extends Command {
       failed: chalk.red('[✗]'),
       pending: chalk.gray('[ ]'),
     };
-    for (const { label, state, detail } of steps) {
+    for (const { label, state, detail, substeps } of steps) {
       this.log(`${markers[state]} ${label}${detail ? ` · ${detail}` : ''}`);
+      for (const substep of substeps ?? []) {
+        const { label, state, detail } = substep;
+        this.log(`  ${markers[state]} ${label}${detail ? ` · ${detail}` : ''}`);
+      }
     }
   }
 }

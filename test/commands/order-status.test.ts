@@ -12,7 +12,12 @@ const sdk = vi.hoisted(() => ({
   getProvider: vi.fn(),
   getStatus: vi.fn(),
 }));
-vi.mock('@akashnetwork/chain-sdk', () => ({
+const kubectl = vi.hoisted(() => vi.fn());
+vi.mock('node:child_process', () => ({
+  execFile: Object.assign(() => {}, { [Symbol.for('nodejs.util.promisify.custom')]: kubectl }),
+}));
+vi.mock('@akashnetwork/chain-sdk', async (importOriginal) => ({
+  yaml: (await importOriginal<typeof import('@akashnetwork/chain-sdk')>()).yaml,
   createChainNodeSDK: () => ({
     cosmos: { base: { tendermint: { v1beta1: { getLatestBlock: sdk.getLatestBlock } } } },
     akash: { provider: { v1beta4: { getProvider: sdk.getProvider } } },
@@ -34,6 +39,7 @@ let output: string[];
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'leasefi-order-status-'));
+  vi.stubEnv('HOME', directory);
   vi.stubEnv('LEASEFI_CONFIG_DIR', directory);
   vi.stubEnv('LEASEFI_NETWORK', 'sandbox-2');
   vi.stubEnv('LEASEFI_RPC_URL', 'https://rpc.example.test');
@@ -54,6 +60,7 @@ beforeEach(async () => {
     provider: { owner: provider, hostUri: 'https://provider.example.test:8443' },
   });
   sdk.getStatus.mockResolvedValue({ errors: [] });
+  kubectl.mockRejectedValue(Object.assign(new Error('kubectl unavailable'), { code: 'ENOENT' }));
   await mkdir(join(directory, 'claims'));
   await saveOrder(tenantEvm);
   output = [];
@@ -94,9 +101,13 @@ it('checks the saved claim provider on the configured Akash network', async () =
   expect(sdk.getProvider).toHaveBeenCalledWith({ owner: provider });
   expect(sdk.getStatus).toHaveBeenCalledOnce();
   expect(output).toContain(`[✓] Akash network and provider reachable · sandbox-2 · ${provider}`);
+  expect(output).toContain('  [✓] Akash RPC and gRPC network · sandbox-2');
+  expect(output).toContain(`  [✓] Provider registered on Akash · ${provider}`);
+  expect(output).toContain('  [✓] Provider gateway reachable · gRPC port 8444');
   expect(output).toContain(`Order ${orderId} · tenant`);
   expect(output.join('\n')).toContain('Tenant client certificate published');
   expect(output.join('\n')).not.toContain('Kubernetes cluster ready');
+  expect(kubectl).not.toHaveBeenCalled();
 });
 
 it('shows provider setup from the saved wallet role', async () => {
@@ -108,6 +119,40 @@ it('shows provider setup from the saved wallet role', async () => {
   expect(output.join('\n')).toContain('Provider Helm values configured');
   expect(output.join('\n')).not.toContain('Tenant wallet ready');
   expect(output.join('\n')).not.toContain('ACT deposit');
+});
+
+it('runs provider PC diagnostics and skips the gateway when registration is missing', async () => {
+  await saveOrder(providerEvm);
+  await mkdir(join(directory, 'akash-lab'));
+  await writeFile(
+    join(directory, 'akash-lab', 'provider.yaml'),
+    `from: "${provider}"\nchainid: sandbox-2\nnode: "https://rpc.example.test"\n`,
+  );
+  kubectl.mockImplementation(async (_command: string, args: string[]) => ({
+    stdout: args.includes('logs') ? 'insufficient funds\nprivate log data' : '',
+  }));
+  sdk.getProvider.mockRejectedValue(new Error('invalid provider: address not found'));
+
+  await OrderStatus.run([orderId], root);
+
+  expect(kubectl).toHaveBeenCalledWith(
+    'kubectl',
+    ['-n', 'akash-services', 'logs', 'akash-provider-0', '-c', 'init', '--tail=100'],
+    expect.objectContaining({ timeout: 8_000 }),
+  );
+  expect(output).toContain(
+    '  [✓] Provider Helm values configured · sandbox-2 · https://rpc.example.test',
+  );
+  expect(output).toContain('  [✓] Provider service running');
+  expect(output).toContain('  [✗] Provider init logs · Init reported insufficient funds or fees');
+  expect(output.join('\n')).not.toContain('private log data');
+  expect(output).toContain(
+    '  [✗] Provider registered on Akash · Could not query sandbox-2: invalid provider: address not found',
+  );
+  expect(output).toContain(
+    '  [ ] Provider gateway reachable · Waiting for on-chain provider registration',
+  );
+  expect(sdk.getStatus).not.toHaveBeenCalled();
 });
 
 it('marks the step failed when gRPC reports a different network', async () => {

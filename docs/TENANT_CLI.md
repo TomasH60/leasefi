@@ -113,15 +113,27 @@ Each order in the list includes its saved contract fields under `claim`.
 `order status` prints those fields alongside the delivery window and checklist.
 The checklist uses `[✓]` for completed checks, `[✗]` for failed checks, and `[ ]`
 for pending steps.
-For pending orders, `Tenant wallet ready` checks that the configured encrypted
-Akash wallet unlocks with `LEASEFI_WALLET_PASSWORD` and derives the claim's
-`akashTenantAddress`. Use `akash.walletFile` or `LEASEFI_WALLET_FILE` to select
-that wallet. `Akash network and provider reachable` shows the chain connection,
-on-chain provider registration, and provider gateway as substeps. On a provider
-order, it also inspects the local Helm values, Kubernetes rollout, and init logs
-on the machine running the command. Tenant orders show funding, client
-certificate, deployment YAML, and lease startup. The [local provider setup guide](Akash%20local%20network%20deployment%20setup.md)
-covers the remaining provider steps.
+Run the status command for a pending tenant order on the tenant PC. It follows
+the LeaseFi tenant setup and deployment guides in order, from the wallet and
+provider connection through the certificate, workload and funds, deployment,
+leases, and workload readiness. Each failed check links to its guide section.
+Later checks stay blocked after a failure or a step that still needs action.
+
+The configured wallet must unlock with `LEASEFI_WALLET_PASSWORD` and match the
+claim's `akashTenantAddress`. Use `akash.walletFile` or `LEASEFI_WALLET_FILE` to
+select that wallet. The SDL defaults to `ssh.yaml` in the current directory.
+Supply the deployment sequence when you have created the deployment to check
+its leases and readiness.
+
+```sh
+leasefi order status "$ORDER_ID" --sdl ssh.yaml --dseq "$DSEQ"
+```
+
+Run the status command for a pending provider order on the provider PC. It
+checks Steps 1–7 of the [local provider setup guide](Akash%20local%20network%20deployment%20setup.md)
+in order. A failure links to its guide section and blocks later checks until
+the next run. Step 7 verifies local TCP listeners. Test access from the tenant
+machine to confirm that it can reach the provider over the LAN.
 
 Use the `orderId` printed by `claim register`. Existing orders keep their IDs.
 If an older order's wallet matched both roles, LeaseFi treats that order as a

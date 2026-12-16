@@ -53,6 +53,7 @@ leasefi config show
 leasefi wallet --help
 leasefi bridge --help
 leasefi deployment --help
+leasefi claim list --help
 ```
 
 > **In development.** Tenant commands default to `sandbox-2`. Start with the

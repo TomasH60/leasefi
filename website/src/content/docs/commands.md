@@ -10,8 +10,8 @@ installed version. Run `npm run build` after updating the CLI source.
 
 | Command                     | Purpose                                                      |
 | --------------------------- | ------------------------------------------------------------ |
-| `config show`               | Show effective tenant configuration.                         |
-| `config set <key> <value>`  | Save a configuration value.                                  |
+| `config show`               | Show effective Akash and EVM configuration.                         |
+| `config set <section.key> <value>` | Save an Akash or EVM setting.                                  |
 | `doctor`                    | Check chain connectivity, wallet balances, and certificates. |
 | `provider status [address]` | Inspect a registered provider.                               |
 

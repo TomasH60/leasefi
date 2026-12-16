@@ -23,10 +23,10 @@ After updating the source, run `npm run build` again.
 
 ```sh
 leasefi config show
-leasefi config set network sandbox-2
-leasefi config set rpc https://rpc.sandbox-2.aksh.pw:443
-leasefi config set grpc https://grpc.sandbox-2.aksh.pw:443
-leasefi config set walletFile /absolute/path/to/wallet.json
+leasefi config set akash.network sandbox-2
+leasefi config set akash.rpc https://rpc.sandbox-2.aksh.pw:443
+leasefi config set akash.grpc https://grpc.sandbox-2.aksh.pw:443
+leasefi config set akash.walletFile /absolute/path/to/wallet.json
 leasefi doctor
 leasefi provider status akash1_PROVIDER_ADDRESS
 ```
@@ -37,8 +37,13 @@ endpoints automatically. Set all three of network/RPC/gRPC when changing network
 Tenant commands verify RPC and gRPC chain identity before submission. No mainnet
 transactions are needed to test this workflow.
 
-Saved keys: `network`, `rpc`, `grpc`, `gasPrice`, `walletFile`, `provider`, `providerCa`.
-`provider` is the default for `provider status`; deployment bid selection is explicit.
+The `akash` section holds `network`, `rpc`, `grpc`, `gasPrice`, `walletFile`,
+`provider`, and `providerCa`. The `evm` section holds `rpc` and `optionsRegistry`.
+Both sections live in one `config.json`, and `leasefi config show` prints its
+effective values in the same shape. Existing flat files continue working and
+are converted the next time you run `config set`.
+
+`akash.provider` is the default for `provider status`; deployment bid selection is explicit.
 Environment overrides: `LEASEFI_NETWORK`, `LEASEFI_RPC_URL`, `LEASEFI_GRPC_URL`,
 `LEASEFI_GAS_PRICE`, `LEASEFI_WALLET_FILE`, `LEASEFI_PROVIDER`, `LEASEFI_PROVIDER_CA`.
 Existing wallet commands and bridge sending also respect the saved wallet path.
@@ -54,6 +59,214 @@ Set `LEASEFI_CONFIG_DIR` to your existing configuration directory and
 `LEASEFI_WALLET_FILE` to your existing encrypted wallet file to reuse them. Update shell
 scripts to use `leasefi` and the `LEASEFI_*` environment variables, then rerun `npm link`
 from the project root to install the renamed command.
+
+## List compute option claims from Anvil
+
+Set the EVM RPC and the deployed compute options registry address, then pass the
+public wallet address you want to inspect.
+
+```sh
+leasefi config set evm.rpc http://127.0.0.1:8545
+leasefi config set evm.optionsRegistry "$REGISTRY_ADDRESS"
+leasefi claim list "$EVM_WALLET_ADDRESS"
+```
+
+Override the saved values with `LEASEFI_OPTIONS_RPC_URL` and
+`LEASEFI_OPTIONS_REGISTRY`, or with `--evm-rpc` and `--registry`. The command
+uses public RPC reads, so it needs no private key, wallet file, or wallet
+password. These settings are separate from the Akash and bridge connections.
+
+The output is a JSON object keyed by registry-wide claim ID. Each value includes
+the option market address (`market`), its `tokenId`, the USDC `strike` in
+base units, and the delivery window (`slotStart` and `slotEnd` in Unix
+seconds). It includes `deliveryConfirmed`, the EVM exerciser and provider, and
+both Akash addresses. The provider’s Akash address comes from the mint position
+assigned at exercise. `akashRateUactPerBlock` is a decimal string such as
+`"1666.666666"`, or `null` for older contracts without a stored rate.
+`akashRateScaled` is the raw on-chain integer when available.
+The command includes claims where the wallet is the exerciser or assigned provider.
+Integer values are decimal strings to preserve their full precision. A wallet
+with no claims returns `{}`.
+
+Register a local lease using the tenant or provider's public EVM address and
+claim ID. Registration requires no wallet file or password.
+
+```sh
+leasefi claim register "$EVM_WALLET_ADDRESS" 1
+```
+
+The command returns `leaseId`, the local record, and its path in the profile's `claims/`
+directory. It uses the same read-only lookup as `claim list`, then selects the
+requested claim from the results and saves it locally. Registration is scoped
+to the chain, registry, claim ID, EVM wallet, and role. LeaseFi infers
+`tenant` from the claim's EVM exerciser and `provider` from the assigned EVM
+provider. If the wallet matches both, run `claim register` with `--role tenant`
+or `--role provider` to create the corresponding lease. A duplicate registration
+prints the existing lease ID in the error.
+
+List the leases saved in the current LeaseFi profile, then open a checklist using
+a `leaseId` from the JSON output. `lease status` also checks live Akash
+connectivity for pending leases.
+
+```sh
+leasefi lease list
+leasefi lease status "$LEASE_ID"
+```
+
+The nested `claim` contains the fields returned by the on-chain claim getter.
+The market address, claim ID, exercise transaction, roles, delivery window,
+confirmation status, and formatted Akash rate are fields on the lease record.
+A saved lease can exist before its Akash deployment is created. Pass a deployment sequence to
+`lease list "$DSEQ"` to query its active leases on Akash.
+`lease status` prints the claim fields alongside the delivery window and checklist.
+
+### Bind a deployment to a claim
+
+Markets with version 12 use an immutable EVM binding. After exercise and before
+the delivery hour starts, register the tenant lease and prepare its binding:
+
+```sh
+leasefi lease prepare "$LEASE_ID" --sdl gpu.yaml
+```
+
+The SDL must have one placement group requesting exactly one GPU across all
+replicas. LeaseFi reads the model and VRAM from the option contract. For the
+current options, request an NVIDIA RTX 5090 with `ram: 32Gi`. Choose `uact` pricing with a cap at least
+as high as the claim rate. The plan includes the Akash network, DSEQ, group 1,
+and Akash's canonical manifest hash. In the frontend, select the claim under
+**Positions**, click **Bind deployment**, paste the plan, and sign with the
+exerciser wallet. Use the same SDL with `leasefi lease status "$LEASE_ID" --sdl
+gpu.yaml` after the binding confirms. LeaseFi uses the bound DSEQ and checks the
+hash before submitting. Retrying `lease prepare` after binding returns the
+original plan when the inputs match.
+
+Use the LeaseFi provider image from the
+[provider fork](https://github.com/TomasH60/provider-compute-options-protocol).
+The fork’s [publish workflow](https://github.com/TomasH60/provider-compute-options-protocol/actions/workflows/leasefi-image.yaml)
+builds the image and publishes it to GitHub Container Registry when a matching
+release tag is pushed. If the package is private, configure registry pull
+credentials for the provider cluster.
+
+From the LeaseFi repository root, install the patched image and the pricing
+script using the provider's existing Helm values:
+
+```sh
+helm upgrade --install akash-provider akash/provider --namespace akash-services \
+  --version 19.0.2 --values "$HOME/akash-lab/provider.yaml" \
+  --set-string image.repository=ghcr.io/tomash60/provider-compute-options-protocol \
+  --set-string image.tag=0.16.2-leasefi.2 \
+  --set-string bidpricescript="$(openssl base64 -A -in scripts/price_script_leasefi.sh)"
+
+kubectl --namespace akash-services set env statefulset/akash-provider --containers=provider \
+  LEASEFI_OPTIONS_RPC_URL="$EVM_RPC_URL" \
+  LEASEFI_OPTIONS_REGISTRY="$REGISTRY_ADDRESS" \
+  LEASEFI_APPROVED_RESOURCES="$(jq -c . approved-resources.json)"
+kubectl --namespace akash-services rollout status statefulset/akash-provider
+```
+
+`approved-resources.json` contains the provider-approved resource array in
+the Akash v0.16.2 pricing input format. Here is an example for one replica
+with one CPU, 1 GiB RAM, 1 GiB ephemeral storage, and one endpoint:
+
+```json
+[{
+  "cpu": 1000,
+  "memory": 1073741824,
+  "gpu": {
+    "units": 1,
+    "attributes": {"vendor": {"nvidia": {"model": "rtx5090", "ram": "32Gi"}}}
+  },
+  "storage": [{"class": "ephemeral", "size": 1073741824}],
+  "count": 1,
+  "endpoint_quantity": 1,
+  "ip_lease_quantity": 0
+}]
+```
+
+The provider's existing `AKASH_CHAIN_ID` must match the network in the binding.
+Use an EVM RPC URL reachable from the provider pod.
+
+The patched provider supplies its actual order identity and Akash's on-chain
+manifest hash when pricing. The script resolves the claim with the EVM
+registry and reads the option's GPU model and VRAM on-chain. It declines
+unbound orders or mismatched hashes, wallets, resources, or caps. Before accepting a manifest, the provider checks its actual hash
+against the same EVM binding. Existing v11 markets and claims need a fresh v12
+registry deployment and newly exercised claims to use this flow.
+
+The patched provider holds bids until the claim's start time without reserving
+cluster resources while it waits. It only accepts the manifest during the slot.
+For a bound lease, the tenant checklist also waits until the start before
+submitting the deployment or resuming it.
+
+At the claim's end time the provider requests Kubernetes teardown and submits
+the Akash transaction to close the lease. It retries failed close transactions
+and checks for active leases on restart. Manifest admission saves the deadline
+under the provider's persistent `AKASH_HOME` so a restarted provider can tear
+down an expired workload even if the EVM RPC is unavailable. Use synchronized
+clocks on the provider and tenant hosts.
+
+LeaseFi bids omit the Akash reclamation grace period so the provider can close
+at the scheduled end. If the provider is offline at that time, enforcement
+resumes when it restarts. Kubernetes teardown takes time and billing ends when
+the Akash close commits.
+
+The checklist uses `[✓]` for completed checks, `[✗]` for failed checks, and `[ ]`
+for pending steps.
+Run the status command for a pending tenant lease on the tenant PC. It follows
+the LeaseFi tenant setup and deployment guides in order, from the wallet and
+provider connection through the certificate, workload and funds, deployment,
+leases, and workload readiness. Each failed check links to its guide section.
+Later checks stay blocked after a failure or a step that still needs action.
+
+The configured wallet must unlock with `LEASEFI_WALLET_PASSWORD` and match the
+claim's `akashTenantAddress`. Use `akash.walletFile` or `LEASEFI_WALLET_FILE` to
+select that wallet. The SDL defaults to `ssh.yaml` in the current directory.
+After the prerequisites pass, the interactive checklist offers to create the
+deployment with the live minimum deposit, accept bids from the claim's provider,
+and upload the manifest. The prompt defaults to No. Non-interactive runs only
+inspect status.
+
+```sh
+leasefi lease status "$LEASE_ID" --sdl ssh.yaml
+```
+
+After confirmation, LeaseFi saves the deployment sequence and SDL path for the
+lease. Run `lease status` again to inspect or resume it. Use `--dseq "$DSEQ"` when
+you want to inspect a deployment you created separately. The deployment workflow
+waits up to five minutes per bid or readiness check.
+
+Both roles show the runtime status and the claim's scheduled delivery window.
+`Running` means every group has an active lease from the claim provider and its
+workloads are ready. When historical block data is available, LeaseFi shows the
+time the last of those leases became active. The scheduled end comes from the
+claim. For bound leases, the patched provider starts teardown at that scheduled
+end.
+
+Run the status command for a pending provider lease on the provider PC. It
+checks Steps 1–7 of the [local provider setup guide](Akash%20local%20network%20deployment%20setup.md)
+in order. A failure links to its guide section and blocks later checks until
+the next run. Step 7 verifies local TCP listeners. Test access from the tenant
+machine to confirm that it can reach the provider over the LAN.
+For live runtime status, pass the tenant's deployment sequence. LeaseFi verifies
+the claim's tenant and provider on Akash and checks workload readiness in the
+provider's Kubernetes cluster.
+
+```sh
+leasefi lease status "$PROVIDER_LEASE_ID" --dseq "$DSEQ"
+```
+
+Use the `leaseId` printed by `claim register`. Existing registrations keep
+their IDs. If an older registration's wallet matched both roles, LeaseFi treats
+it as a tenant lease and allows a separate provider registration.
+
+Remove a saved lease from the current profile using its local ID.
+
+```sh
+leasefi lease remove "$LEASE_ID"
+```
+
+This works offline and deletes the local record. The on-chain claim can be
+registered again.
 
 ## Wallet, funding, and certificates
 

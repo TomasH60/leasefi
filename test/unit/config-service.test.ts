@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -15,10 +15,33 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 it('applies flags over environment over saved configuration', async () => {
-  await setConfig('network', 'saved-1');
+  await setConfig('akash.network', 'saved-1');
   vi.stubEnv('LEASEFI_NETWORK', 'env-1');
   expect((await readConfig()).network).toBe('env-1');
   expect((await readConfig({ network: 'flag-1' })).network).toBe('flag-1');
+});
+it('resolves options EVM settings independently of tenant and bridge settings', async () => {
+  const registry = '0x0000000000000000000000000000000000000001';
+  vi.stubEnv('LEASEFI_OPTIONS_RPC_URL', '');
+  vi.stubEnv('LEASEFI_OPTIONS_REGISTRY', '');
+  vi.stubEnv('LEASEFI_EVM_RPC_URL', 'http://127.0.0.1:9545');
+  await setConfig('evm.rpc', 'http://127.0.0.1:8545');
+  await setConfig('evm.optionsRegistry', registry);
+  expect(await readConfig()).toMatchObject({
+    evmRpc: 'http://127.0.0.1:8545',
+    optionsRegistry: registry,
+  });
+  vi.stubEnv('LEASEFI_OPTIONS_RPC_URL', 'http://127.0.0.1:18545');
+  expect((await readConfig()).evmRpc).toBe('http://127.0.0.1:18545');
+  expect((await readConfig({ evmRpc: 'http://127.0.0.1:28545' })).evmRpc).toBe(
+    'http://127.0.0.1:28545',
+  );
+  await expect(setConfig('optionsRegistry', 'akash1example')).rejects.toThrow(
+    'EVM contract address',
+  );
+  await expect(setConfig('evmRpc', 'https://user:password@example.org')).rejects.toThrow(
+    'Invalid evmRpc',
+  );
 });
 it('does not persist secrets or unsafe endpoint credentials', async () => {
   await expect(setConfig('privateKey', 'secret')).rejects.toThrow('Invalid configuration');
@@ -27,11 +50,31 @@ it('does not persist secrets or unsafe endpoint credentials', async () => {
   );
 });
 it('uses a saved wallet path across old and new command groups', async () => {
-  await setConfig('walletFile', join(directory, 'wallet.json'));
+  await setConfig('akash.walletFile', join(directory, 'wallet.json'));
   expect(await getConfiguredWalletPath()).toBe(join(directory, 'wallet.json'));
   vi.stubEnv('LEASEFI_WALLET_FILE', join(directory, 'env.json'));
   expect(await getConfiguredWalletPath()).toBe(join(directory, 'env.json'));
   expect(await getConfiguredWalletPath(join(directory, 'flag.json'))).toBe(
     join(directory, 'flag.json'),
   );
+});
+
+it('rewrites a flat file with both chain sections when setting a value', async () => {
+  const path = join(directory, 'config.json');
+  const registry = '0x0000000000000000000000000000000000000001';
+  const stored = {
+    network: 'sandbox-2',
+    evmRpc: 'http://127.0.0.1:8545',
+    optionsRegistry: registry,
+  };
+  await writeFile(path, JSON.stringify(stored));
+  vi.stubEnv('LEASEFI_OPTIONS_RPC_URL', 'http://127.0.0.1:18545');
+  expect(await readConfig()).toMatchObject({ ...stored, evmRpc: 'http://127.0.0.1:18545' });
+
+  await setConfig('akash.rpc', 'http://127.0.0.1:26657');
+  expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
+    akash: { network: 'sandbox-2', rpc: 'http://127.0.0.1:26657' },
+    evm: { rpc: stored.evmRpc, optionsRegistry: registry },
+  });
+  expect((await readConfig()).optionsRegistry).toBe(registry);
 });

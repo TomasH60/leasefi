@@ -89,6 +89,11 @@ export class AkashService {
   ) {}
 
   async getProviderStatus(provider: string): Promise<ProviderStatus> {
+    const record = await this.getProviderRegistration(provider);
+    return this.checkProviderGateway(record);
+  }
+
+  async getProviderRegistration(provider: string): Promise<ProviderRecord> {
     if (!/^akash1[023456789acdefghjklmnpqrstuvwxyz]+$/.test(provider)) {
       throw new AkashServiceError('A valid Akash provider address is required.');
     }
@@ -106,7 +111,14 @@ export class AkashService {
       throw new AkashServiceError(`Provider ${provider} was not found on ${this.network.name}.`);
     }
 
-    const endpoint = providerGrpcEndpoint(record.hostUri);
+    return record;
+  }
+
+  async checkProviderGateway({
+    owner: provider,
+    hostUri,
+  }: ProviderRecord): Promise<ProviderStatus> {
+    const endpoint = providerGrpcEndpoint(hostUri);
     let response: ProviderResponse;
     try {
       response = await this.api.getStatus(endpoint);

@@ -357,12 +357,15 @@ export class TenantService {
       );
     return result.leases[0].lease.id;
   }
-  async createDeployment(file: string, dseq: string, deposit: string) {
+  async createDeployment(file: string, dseq: string, deposit: string, expectedHash?: Uint8Array) {
     await this.verifyNetwork();
     const owner = await this.owner();
     await new WalletService().load(getWalletPath(this.config.walletFile), getWalletPassword());
     const id = { owner, dseq: sequence(dseq) };
     const sdl = await loadSDL(file);
+    if (expectedHash && !Buffer.from(sdl.hash).equals(Buffer.from(expectedHash))) {
+      throw new Error('SDL changed after lease verification. Review it before continuing.');
+    }
     const amount = coin(deposit);
     const params = await this.sdk.akash.deployment.v1beta4.getParams({});
     const minimum = params.params?.minDeposits.find((item) => item.denom === amount.denom);

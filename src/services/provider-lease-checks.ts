@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { yaml } from '@akashnetwork/chain-sdk';
 import { AkashService } from './akash-service.js';
 import { readConfig } from './config-service.js';
-import { runOrderChecks } from './order-checklist.js';
+import { runLeaseChecks } from './lease-checklist.js';
 import { TenantService } from './tenant-service.js';
 
 const runCommand = promisify(execFile);
@@ -25,6 +25,78 @@ async function command(program: string, args: string[]): Promise<string> {
 
 function kubectl(...args: string[]) {
   return command('kubectl', ['-n', 'akash-services', ...args]);
+}
+
+export async function providerWorkloadReady(lease: {
+  owner: string;
+  provider: string;
+  dseq: bigint;
+  gseq: number;
+  oseq: number;
+}): Promise<boolean> {
+  const selector = Object.entries({
+    owner: lease.owner,
+    provider: lease.provider,
+    dseq: lease.dseq,
+    gseq: lease.gseq,
+    oseq: lease.oseq,
+  })
+    .map(([field, value]) => `akash.network/lease.id.${field}=${value}`)
+    .join(',');
+  const manifests = JSON.parse(
+    await command('kubectl', ['-n', 'lease', 'get', 'manifests', '-l', selector, '-o', 'json']),
+  ) as {
+    items: {
+      metadata: { name: string; labels?: Record<string, string> };
+      spec?: { group?: { services?: { name: string }[] } };
+    }[];
+  };
+  const manifest = manifests.items[0];
+  if (!manifest) return false;
+  if (manifests.items.length !== 1)
+    throw new Error('Multiple Kubernetes manifests match the lease.');
+  const services = manifest.spec?.group?.services;
+  if (!services?.length) throw new Error('The lease manifest does not list its workload services.');
+  const namespace = manifest.metadata.labels?.['akash.network/namespace'] ?? manifest.metadata.name;
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(namespace)) throw new Error('Invalid lease namespace.');
+  const workloads = JSON.parse(
+    await command('kubectl', [
+      '-n',
+      namespace,
+      'get',
+      'deployments,statefulsets',
+      '-l',
+      'akash.network=true',
+      '-o',
+      'json',
+    ]),
+  ) as {
+    items: {
+      metadata: {
+        generation?: number;
+        deletionTimestamp?: string;
+        labels?: Record<string, string>;
+      };
+      spec?: { replicas?: number };
+      status?: { observedGeneration?: number; availableReplicas?: number; readyReplicas?: number };
+    }[];
+  };
+  return services.every(({ name }) => {
+    const workload = workloads.items.find(
+      (item) => item.metadata.labels?.['akash.network/manifest-service'] === name,
+    );
+    if (!workload) return false;
+    const { metadata, spec, status } = workload;
+    const desired = spec?.replicas ?? 1;
+    const ready = status?.availableReplicas ?? status?.readyReplicas ?? 0;
+    return (
+      !metadata.deletionTimestamp &&
+      desired > 0 &&
+      ready >= desired &&
+      (metadata.generation === undefined ||
+        (status?.observedGeneration ?? 0) >= metadata.generation)
+    );
+  });
 }
 
 async function checkCluster() {
@@ -212,5 +284,5 @@ export function checkProviderSetup(provider = '') {
       run: checkProviderListeners,
     },
   ];
-  return runOrderChecks(checks, provider ? undefined : 'the claim’s Akash provider address');
+  return runLeaseChecks(checks, provider ? undefined : 'the claim’s Akash provider address');
 }

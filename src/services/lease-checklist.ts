@@ -1,18 +1,18 @@
-export interface OrderStep {
+export interface LeaseStep {
   label: string;
   docs: string;
   state: 'complete' | 'failed' | 'pending';
   detail?: string;
-  substeps?: OrderStep[];
+  substeps?: LeaseStep[];
 }
 
-type CheckResult = Pick<OrderStep, 'state' | 'detail' | 'substeps'>;
+type CheckResult = Pick<LeaseStep, 'state' | 'detail' | 'substeps'>;
 
-export async function runOrderChecks(
+export async function runLeaseChecks(
   checks: { label: string; docs: string; run: () => Promise<string | CheckResult> }[],
   blockedBy?: string,
-): Promise<OrderStep[]> {
-  const steps: OrderStep[] = [];
+): Promise<LeaseStep[]> {
+  const steps: LeaseStep[] = [];
   for (const { label, docs, run } of checks) {
     if (blockedBy) {
       steps.push({ label, docs, state: 'pending', detail: `Blocked by ${blockedBy}` });

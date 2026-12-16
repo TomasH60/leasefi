@@ -1,11 +1,11 @@
 import { Args, Command, Flags } from '@oclif/core';
 import { claimsFlags, parseClaimReference, readClaimsConnection } from '../../lib/claims-flags.js';
-import { orderRoles, registerClaim } from '../../services/claim-registration.js';
+import { leaseRoles, registerClaim } from '../../services/claim-registration.js';
 import { json } from '../../services/config-service.js';
 import { listOptionClaims } from '../../services/options-claims-service.js';
 
 export default class ClaimRegister extends Command {
-  static override description = 'Register an exercised option claim in the local LeaseFi profile';
+  static override description = 'Register an exercised option claim as a local lease';
   static override args = {
     wallet: Args.string({
       required: true,
@@ -17,7 +17,7 @@ export default class ClaimRegister extends Command {
     ...claimsFlags,
     role: Flags.option({
       description: 'Role to register when the wallet is both tenant and provider',
-      options: orderRoles,
+      options: leaseRoles,
     })(),
   };
 

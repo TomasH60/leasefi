@@ -4,9 +4,13 @@ const registryAbi = parseAbi([
   'function optionCount() view returns (uint256)',
   'function options(uint256 index) view returns (address)',
 ]);
+const claimGetter =
+  'function claims(uint256 claimId) view returns (address exerciser, address provider, uint256 tokenId, uint256 positionId, uint256 strike, string akashTenantAddress, string akashProviderAddress';
+const rateClaimAbi = parseAbi([`${claimGetter}, uint256 akashRateScaled)`]);
 const marketAbi = parseAbi([
   'event OptionExercised(uint256 indexed claimId, uint256 indexed tokenId, address indexed exerciser, address provider)',
-  'function claims(uint256 claimId) view returns (address exerciser, address provider, uint256 tokenId, uint256 positionId, uint256 strike, string akashTenantAddress, string akashProviderAddress)',
+  `${claimGetter})`,
+  'function marketVersion() view returns (uint256)',
   'function slotStart(uint256 tokenId) view returns (uint256)',
   'function slotEnd(uint256 tokenId) view returns (uint256)',
   'function deliveryConfirmed(uint256 claimId) view returns (bool)',
@@ -36,11 +40,14 @@ export async function listOptionClaims(rpc: string, registry: Address, wallet: A
       strict: true,
     });
     const marketRead = { address: market, abi: marketAbi, blockNumber } as const;
-    for (const { args, transactionHash } of events) {
+    const walletEvents = events.filter(
+      ({ args }) => isAddressEqual(args.exerciser, wallet) || isAddressEqual(args.provider, wallet),
+    );
+    if (walletEvents.length === 0) continue;
+    const version = await client.readContract({ ...marketRead, functionName: 'marketVersion' });
+    const claimAbi = version >= 11n ? rateClaimAbi : marketAbi;
+    for (const { args, transactionHash } of walletEvents) {
       const { claimId } = args;
-      if (!isAddressEqual(args.exerciser, wallet) && !isAddressEqual(args.provider, wallet)) {
-        continue;
-      }
 
       const [
         exerciser,
@@ -50,7 +57,13 @@ export async function listOptionClaims(rpc: string, registry: Address, wallet: A
         strike,
         akashTenantAddress,
         akashProviderAddress,
-      ] = await client.readContract({ ...marketRead, functionName: 'claims', args: [claimId] });
+        akashRateScaled,
+      ] = await client.readContract({
+        ...marketRead,
+        abi: claimAbi,
+        functionName: 'claims',
+        args: [claimId],
+      });
       claims.push({
         market,
         claimId,
@@ -63,6 +76,7 @@ export async function listOptionClaims(rpc: string, registry: Address, wallet: A
           strike,
           akashTenantAddress,
           akashProviderAddress,
+          ...(akashRateScaled === undefined ? {} : { akashRateScaled }),
         },
       });
     }

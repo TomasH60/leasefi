@@ -1,8 +1,8 @@
 import { Args, Command } from '@oclif/core';
-import { getAddress, isAddress } from 'viem';
+import { formatUnits, getAddress, isAddress } from 'viem';
 import { json } from '../../services/config-service.js';
 import { claimsFlags, readClaimsConnection } from '../../lib/claims-flags.js';
-import { listOptionClaims } from '../../services/options-claims-service.js';
+import { listOptionClaims, readClaimDelivery } from '../../services/options-claims-service.js';
 
 export default class ClaimList extends Command {
   static override description = 'List option claims for a public EVM wallet address';
@@ -15,13 +15,28 @@ export default class ClaimList extends Command {
     const { args, flags } = await this.parse(ClaimList);
     if (!isAddress(args.wallet)) this.error('Enter a valid EVM wallet address.');
     const { rpc, registry } = await readClaimsConnection(flags);
-    const { claims } = await listOptionClaims(rpc, registry, getAddress(args.wallet));
-    const claimsById = Object.fromEntries(
-      claims.map(({ claimId, claim }) => [claimId.toString(), claim]),
-    );
-    if (Object.keys(claimsById).length !== claims.length) {
+    const { blockNumber, claims } = await listOptionClaims(rpc, registry, getAddress(args.wallet));
+    const claimsById = new Map(claims.map((match) => [match.claimId.toString(), match]));
+    if (claimsById.size !== claims.length) {
       this.error('The configured registry has duplicate claim IDs across markets.');
     }
-    this.log(json(claimsById));
+
+    const rows = [];
+    for (const [claimId, match] of claimsById) {
+      const delivery = await readClaimDelivery(rpc, blockNumber, match);
+      rows.push([
+        claimId,
+        {
+          market: match.market,
+          ...match.claim,
+          ...delivery,
+          akashRateUactPerBlock:
+            match.claim.akashRateScaled === undefined
+              ? null
+              : formatUnits(match.claim.akashRateScaled, 6),
+        },
+      ] as const);
+    }
+    this.log(json(Object.fromEntries(rows)));
   }
 }

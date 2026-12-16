@@ -5,14 +5,19 @@ import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import chalk from 'chalk';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import OrderStatus from '../../src/commands/order/status.js';
+import LeaseList from '../../src/commands/lease/list.js';
+import LeaseRemove from '../../src/commands/lease/remove.js';
+import LeaseStatus from '../../src/commands/lease/status.js';
+import * as deploymentBinding from '../../src/services/deployment-binding.js';
 import { ProviderClient } from '../../src/services/provider-client.js';
 import { initSDL, loadSDL } from '../../src/services/sdl-service.js';
+import { readLeaseDeployment } from '../../src/services/tenant-lease-deployment.js';
 import { TenantService } from '../../src/services/tenant-service.js';
 import { WalletService } from '../../src/services/wallet-service.js';
 
 const sdk = vi.hoisted(() => ({
   getLatestBlock: vi.fn(),
+  getBlockByHeight: vi.fn(),
   getAllBalances: vi.fn(),
   getParams: vi.fn(),
   getProvider: vi.fn(),
@@ -26,7 +31,11 @@ vi.mock('@akashnetwork/chain-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@akashnetwork/chain-sdk')>()),
   createChainNodeSDK: () => ({
     cosmos: {
-      base: { tendermint: { v1beta1: { getLatestBlock: sdk.getLatestBlock } } },
+      base: {
+        tendermint: {
+          v1beta1: { getLatestBlock: sdk.getLatestBlock, getBlockByHeight: sdk.getBlockByHeight },
+        },
+      },
       bank: { v1beta1: { getAllBalances: sdk.getAllBalances } },
     },
     akash: {
@@ -42,7 +51,7 @@ vi.mock('@akashnetwork/chain-sdk', async (importOriginal) => ({
 }));
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const orderId = 'a'.repeat(64);
+const leaseId = 'a'.repeat(64);
 const provider = 'akash1wxr49evm8hddnx9ujsdtd86gk46s7ejnccqfmy';
 const tenant = 'akash1wjtsnexna2a2fs4dcfxzqpw3tnugleepvwxgjl';
 const tenantEvm = '0x1111111111111111111111111111111111111111';
@@ -51,7 +60,7 @@ let directory: string;
 let output: string[];
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'leasefi-order-status-'));
+  directory = await mkdtemp(join(tmpdir(), 'leasefi-lease-status-'));
   vi.stubEnv('HOME', directory);
   vi.stubEnv('LEASEFI_CONFIG_DIR', directory);
   vi.stubEnv('LEASEFI_NETWORK', 'sandbox-2');
@@ -69,24 +78,27 @@ beforeEach(async () => {
     }),
   );
   sdk.getLatestBlock.mockResolvedValue({ block: { header: { chainId: 'sandbox-2' } } });
+  sdk.getBlockByHeight.mockResolvedValue({
+    block: { header: { time: new Date('1970-01-01T00:05:00.000Z') } },
+  });
   sdk.getProvider.mockResolvedValue({
     provider: { owner: provider, hostUri: 'https://provider.example.test:8443' },
   });
   sdk.getStatus.mockResolvedValue({ errors: [] });
   kubectl.mockRejectedValue(Object.assign(new Error('kubectl unavailable'), { code: 'ENOENT' }));
   await mkdir(join(directory, 'claims'));
-  await saveOrder(tenantEvm);
+  await saveLease(tenantEvm);
   output = [];
   vi.spyOn(console, 'log').mockImplementation((message) => {
     output.push(stripVTControlCharacters(String(message)));
   });
 });
 
-async function saveOrder(wallet: string) {
+async function saveLease(wallet: string) {
   await writeFile(
-    join(directory, 'claims', `${orderId}.json`),
+    join(directory, 'claims', `${leaseId}.json`),
     JSON.stringify({
-      id: orderId,
+      id: leaseId,
       wallet,
       claim: {
         exerciser: tenantEvm,
@@ -119,8 +131,27 @@ function unlockTenantWallet() {
   });
 }
 
+it('lists and removes a saved lease by its existing ID', async () => {
+  const liveLeases = vi.spyOn(TenantService.prototype, 'leases');
+  await LeaseList.run([], root);
+  expect(JSON.parse(output[0]!)).toMatchObject({ leases: [{ leaseId, role: 'tenant' }] });
+  await LeaseRemove.run([leaseId], root);
+  expect(JSON.parse(output[1]!)).toEqual({ leaseId, removed: true });
+  await LeaseList.run([], root);
+  expect(JSON.parse(output[2]!)).toEqual({ leases: [] });
+  expect(liveLeases).not.toHaveBeenCalled();
+});
+
+it('queries live Akash leases when list receives a deployment sequence', async () => {
+  vi.spyOn(TenantService.prototype, 'owner').mockResolvedValue(tenant);
+  const liveLeases = vi.spyOn(TenantService.prototype, 'leases').mockResolvedValue({ leases: [] });
+  await LeaseList.run(['1234', '--gseq', '2'], root);
+  expect(liveLeases).toHaveBeenCalledWith(tenant, '1234', expect.objectContaining({ gseq: 2 }));
+  expect(JSON.parse(output[0]!)).toEqual({ leases: [] });
+});
+
 it('stops at the tenant wallet check when the password is missing', async () => {
-  await OrderStatus.run([orderId], root);
+  await LeaseStatus.run([leaseId], root);
   expect(output).toContain(`[✓] Akash tenant address recorded · ${tenant}`);
   expect(output).toContain(
     '[✗] Step 1. Import the prepared wallet · Set LEASEFI_WALLET_PASSWORD to unlock the encrypted wallet.',
@@ -138,7 +169,7 @@ it('checks the claim provider before checking the tenant certificate', async () 
   const cert = vi
     .spyOn(TenantService.prototype, 'certificate')
     .mockRejectedValue(Object.assign(new Error('missing certificate'), { code: 'ENOENT' }));
-  await OrderStatus.run([orderId], root);
+  await LeaseStatus.run([leaseId], root);
   expect(sdk.getProvider).toHaveBeenCalledExactlyOnceWith({ owner: provider });
   expect(sdk.getStatus).toHaveBeenCalledOnce();
   expect(output).toContain(
@@ -171,7 +202,52 @@ function prepareTenantCertificate() {
   });
 }
 
-it('blocks readiness while waiting for an explicit tenant deployment sequence', async () => {
+it('does not open a deployment prompt for an unbound claim even when setup passes', async () => {
+  prepareTenantCertificate();
+  vi.spyOn(deploymentBinding, 'readDeploymentBinding').mockResolvedValue({
+    required: true,
+    optionGpu: { name: 'NVIDIA GeForce RTX 5090 Desktop', akashModel: 'rtx5090', vramGb: 32 },
+  });
+  const file = join(directory, 'ssh.yaml');
+  await initSDL(file);
+  sdk.getParams.mockResolvedValue({
+    params: { minDeposits: [{ denom: 'uact', amount: '500000' }] },
+  });
+  sdk.getAllBalances.mockResolvedValue({
+    balances: [
+      { denom: 'uact', amount: '500000' },
+      { denom: 'uakt', amount: '1000' },
+    ],
+  });
+  const prompt = vi.spyOn(LeaseStatus.prototype, 'confirmDeployment');
+  const create = vi.spyOn(TenantService.prototype, 'createDeployment');
+  await LeaseStatus.run([leaseId, '--sdl', file], root);
+  expect(output).toContain(
+    '[ ] Step 5. Create the deployment and select a bid · Bind the deployment to the claim before continuing.',
+  );
+  expect(prompt).not.toHaveBeenCalled();
+  expect(create).not.toHaveBeenCalled();
+});
+
+it('rejects a changed SDL or deployment sequence before starting the Akash workflow', async () => {
+  vi.spyOn(deploymentBinding, 'readDeploymentBinding').mockResolvedValue({
+    required: true,
+    optionGpu: { name: 'NVIDIA GeForce RTX 5090 Desktop', akashModel: 'rtx5090', vramGb: 32 },
+    binding: { network: 'sandbox-2', dseq: '1234', gseq: 1, manifestHash: `0x${'a'.repeat(64)}` },
+  });
+  vi.spyOn(deploymentBinding, 'readBindingManifest').mockResolvedValue(`0x${'b'.repeat(64)}`);
+  const create = vi.spyOn(TenantService.prototype, 'createDeployment');
+  await expect(LeaseStatus.run([leaseId, '--dseq', '1235'], root)).rejects.toThrow(
+    'The claim is bound to deployment 1234.',
+  );
+  await expect(LeaseStatus.run([leaseId], root)).rejects.toThrow(
+    'The SDL does not match the deployment bound to this claim.',
+  );
+  expect(create).not.toHaveBeenCalled();
+  expect(sdk.getLatestBlock).not.toHaveBeenCalled();
+});
+
+it('blocks readiness and creates no deployment when the confirmation is declined', async () => {
   prepareTenantCertificate();
   const file = join(directory, 'ssh.yaml');
   await initSDL(file);
@@ -185,17 +261,101 @@ it('blocks readiness while waiting for an explicit tenant deployment sequence', 
     ],
   });
   const deployment = vi.spyOn(TenantService.prototype, 'deployment');
+  const create = vi.spyOn(TenantService.prototype, 'createDeployment');
+  const prompt = vi.spyOn(LeaseStatus.prototype, 'confirmDeployment').mockResolvedValue(false);
 
-  await OrderStatus.run([orderId, '--sdl', file], root);
+  await LeaseStatus.run([leaseId, '--sdl', file], root);
 
   expect(output).toContain(
     '[✓] Step 4. Verify the workload and funds · SDL valid · minimum deposit 500000uact covered · AKT available for fees',
   );
   expect(output).toContain(
-    '[ ] Step 5. Create the deployment and select a bid · Create the deployment, then rerun with --dseq <sequence>.',
+    '[ ] Step 5. Create the deployment and select a bid · Ready to create the deployment. Run interactively to confirm.',
   );
   expect(output).toContain('[ ] Step 6. Send the same SDL and check readiness · Blocked by Step 5');
   expect(deployment).not.toHaveBeenCalled();
+  expect(create).not.toHaveBeenCalled();
+  expect(prompt).toHaveBeenCalledWith(expect.stringContaining('500000uact deposit'));
+  await expect(readLeaseDeployment(leaseId)).resolves.toBeUndefined();
+});
+
+it('creates and leases after confirmation, then resumes the same lease if manifest upload fails', async () => {
+  prepareTenantCertificate();
+  const file = join(directory, 'ssh.yaml');
+  await initSDL(file);
+  const sdl = await loadSDL(file);
+  sdk.getParams.mockResolvedValue({
+    params: { minDeposits: [{ denom: 'uact', amount: '500000' }] },
+  });
+  sdk.getAllBalances.mockResolvedValue({
+    balances: [
+      { denom: 'uact', amount: '500000' },
+      { denom: 'uakt', amount: '1000' },
+    ],
+  });
+  const prompt = vi.spyOn(LeaseStatus.prototype, 'confirmDeployment').mockResolvedValue(true);
+  vi.spyOn(TenantService.prototype, 'owner').mockResolvedValue(tenant);
+  let created: string | undefined;
+  const create = vi
+    .spyOn(TenantService.prototype, 'createDeployment')
+    .mockImplementation(async (_file, dseq) => {
+      expect(await readLeaseDeployment(leaseId)).toMatchObject({ dseq, file });
+      expect(prompt).toHaveBeenCalledOnce();
+      created = dseq;
+      return { owner: tenant, dseq, transactionHash: 'created', code: 0 };
+    });
+  vi.spyOn(TenantService.prototype, 'deployment').mockImplementation(async (_owner, dseq) => {
+    expect(dseq).toBe(created);
+    return {
+      deployment: { state: 1, hash: sdl.hash },
+      groups: [{ id: { gseq: 1 } }, { id: { gseq: 2 } }],
+    } as Awaited<ReturnType<TenantService['deployment']>>;
+  });
+  const leased = new Set<number>();
+  vi.spyOn(TenantService.prototype, 'leases').mockImplementation(
+    async (_owner, _dseq, selection) =>
+      ({
+        leases: Array.from(leased)
+          .filter((gseq) => !selection?.gseq || gseq === selection.gseq)
+          .map((gseq) => ({ lease: { id: { provider, gseq, oseq: 1 } } })),
+      }) as Awaited<ReturnType<TenantService['leases']>>,
+  );
+  vi.spyOn(TenantService.prototype, 'bids').mockImplementation(
+    async (_owner, _dseq, selection) =>
+      ({
+        bids: [{ bid: { id: { provider, gseq: selection?.gseq, oseq: 1, bseq: 1 } } }],
+      }) as Awaited<ReturnType<TenantService['bids']>>,
+  );
+  const lease = vi
+    .spyOn(TenantService.prototype, 'createLease')
+    .mockImplementation(async (_dseq, selection) => {
+      leased.add(selection.gseq!);
+      return { transactionHash: 'leased', code: 0 };
+    });
+  const manifest = vi
+    .spyOn(ProviderClient.prototype, 'manifest')
+    .mockRejectedValueOnce(new Error('Upload lost'))
+    .mockImplementation(async () => {
+      expect([...leased]).toEqual([1, 2]);
+      return {};
+    });
+  vi.spyOn(ProviderClient.prototype, 'status')
+    .mockRejectedValueOnce(new Error('Provider HTTP 404: no manifest'))
+    .mockResolvedValue({ services: { ssh: { available: 1, total: 1 } } });
+
+  await expect(LeaseStatus.run([leaseId, '--sdl', file], root)).rejects.toThrow('Upload lost');
+  expect(leased.size).toBe(2);
+  expect(manifest).toHaveBeenCalledOnce();
+  await LeaseStatus.run([leaseId], root);
+
+  expect(prompt).toHaveBeenCalledTimes(2);
+  expect(prompt).toHaveBeenLastCalledWith(expect.stringContaining(`Resume deployment ${created}`));
+  expect(create).toHaveBeenCalledOnce();
+  expect(lease).toHaveBeenCalledTimes(2);
+  expect(manifest).toHaveBeenCalledTimes(3);
+  expect(output).toContain(
+    `[✓] Step 6. Send the same SDL and check readiness · Provider reports the workloads for deployment ${created} ready`,
+  );
 });
 
 it('checks the selected deployment and each lease without requiring the escrowed deposit again', async () => {
@@ -208,13 +368,15 @@ it('checks the selected deployment and each lease without requiring the escrowed
     groups: [{ id: { gseq: 1 } }, { id: { gseq: 2 } }],
   } as Awaited<ReturnType<TenantService['deployment']>>);
   const leases = vi.spyOn(TenantService.prototype, 'leases').mockResolvedValue({
-    leases: [1, 2].map((gseq) => ({ lease: { id: { provider, gseq, oseq: 1 } } })),
+    leases: [1, 2].map((gseq) => ({
+      lease: { id: { provider, gseq, oseq: 1 }, createdAt: BigInt(gseq + 50) },
+    })),
   } as Awaited<ReturnType<TenantService['leases']>>);
   const status = vi.spyOn(ProviderClient.prototype, 'status').mockResolvedValue({
     services: { ssh: { available: 1, total: 1 } },
   });
 
-  await OrderStatus.run([orderId, '--sdl', file, '--dseq', '1234'], root);
+  await LeaseStatus.run([leaseId, '--sdl', file, '--dseq', '1234'], root);
 
   expect(deployment).toHaveBeenCalledExactlyOnceWith(tenant, '1234');
   expect(leases).toHaveBeenCalledExactlyOnceWith(tenant, '1234', { provider });
@@ -225,13 +387,17 @@ it('checks the selected deployment and each lease without requiring the escrowed
   expect(output).toContain(
     '[✓] Step 6. Send the same SDL and check readiness · Provider reports the workloads for deployment 1234 ready',
   );
+  expect(sdk.getBlockByHeight).toHaveBeenCalledExactlyOnceWith({ height: 52n });
+  expect(output).toContain(
+    'Runtime Running · Deployment 1234 · Lease active since 1970-01-01T00:05:00.000Z · Scheduled end 1970-01-01T01:00:00.000Z',
+  );
   expect(sdk.getAllBalances).not.toHaveBeenCalled();
 });
 
 it('blocks later provider checks if Kubernetes is unavailable', async () => {
-  await saveOrder(providerEvm);
-  await OrderStatus.run([orderId], root);
-  expect(output).toContain(`Order ${orderId} · provider`);
+  await saveLease(providerEvm);
+  await LeaseStatus.run([leaseId], root);
+  expect(output).toContain(`Lease ${leaseId} · provider`);
   expect(output).toContain(`[✓] Akash provider address recorded · ${provider}`);
   expect(output).toContain(
     '[✗] Step 1. Configure the Kubernetes cluster on the provider PC · kubectl is unavailable on this machine.',
@@ -240,13 +406,75 @@ it('blocks later provider checks if Kubernetes is unavailable', async () => {
     '[ ] Step 2. Prepare Kubernetes and install the Akash operators · Blocked by Step 1',
   );
   expect(output).toContain('[ ] Step 7. Expose provider API · Blocked by Step 1');
+  expect(output).toContain(
+    'Runtime Unverified · Pass --dseq with the tenant’s deployment sequence',
+  );
   expect(output.join('\n')).not.toContain('Tenant wallet ready');
   expect(kubectl).toHaveBeenCalledOnce();
   expect(sdk.getLatestBlock).not.toHaveBeenCalled();
 });
 
-async function prepareProviderOrder() {
-  await saveOrder(providerEvm);
+it.each([true, false])(
+  'checks local provider workloads for the selected lease (ready=%s)',
+  async (ready) => {
+    await saveLease(providerEvm);
+    const deployment = vi.spyOn(TenantService.prototype, 'deployment').mockResolvedValue({
+      deployment: { state: 1 },
+      groups: [{ id: { gseq: 1 } }],
+    } as Awaited<ReturnType<TenantService['deployment']>>);
+    const leases = vi.spyOn(TenantService.prototype, 'leases').mockResolvedValue({
+      leases: [
+        {
+          lease: { id: { owner: tenant, provider, dseq: 1234n, gseq: 1, oseq: 2 }, createdAt: 50n },
+        },
+      ],
+    } as Awaited<ReturnType<TenantService['leases']>>);
+    kubectl.mockImplementation(async (_command: string, args: string[]) => {
+      if (args.includes('manifests'))
+        return {
+          stdout: JSON.stringify({
+            items: [
+              {
+                metadata: { name: 'lease-runtime-test' },
+                spec: { group: { services: [{ name: 'ssh' }, { name: 'compute' }] } },
+              },
+            ],
+          }),
+        };
+      if (args.includes('deployments,statefulsets'))
+        return {
+          stdout: JSON.stringify({
+            items: (ready ? ['ssh', 'compute'] : ['ssh']).map((name) => ({
+              metadata: { labels: { 'akash.network/manifest-service': name }, generation: 1 },
+              spec: { replicas: 1 },
+              status: { observedGeneration: 1, availableReplicas: 1 },
+            })),
+          }),
+        };
+      throw new Error('Provider checklist is unavailable in this test');
+    });
+
+    await LeaseStatus.run([leaseId, '--dseq', '1234'], root);
+
+    expect(deployment).toHaveBeenCalledExactlyOnceWith(tenant, '1234');
+    expect(leases).toHaveBeenCalledExactlyOnceWith(tenant, '1234', { provider });
+    expect(
+      kubectl.mock.calls.some(([, args]) =>
+        args.includes(
+          `akash.network/lease.id.owner=${tenant},akash.network/lease.id.provider=${provider},akash.network/lease.id.dseq=1234,akash.network/lease.id.gseq=1,akash.network/lease.id.oseq=2`,
+        ),
+      ),
+    ).toBe(true);
+    expect(output).toContain(
+      ready
+        ? 'Runtime Running · Deployment 1234 · Lease active since 1970-01-01T00:05:00.000Z · Scheduled end 1970-01-01T01:00:00.000Z'
+        : 'Runtime Waiting · Deployment 1234 · Workload for group 1 is not ready',
+    );
+  },
+);
+
+async function prepareProviderLease() {
+  await saveLease(providerEvm);
   const lab = join(directory, 'akash-lab');
   await mkdir(lab);
   await Promise.all([
@@ -269,7 +497,7 @@ const readyNodes = JSON.stringify({
 });
 
 it('stops at provider installation and reads previous init logs for the failure', async () => {
-  await prepareProviderOrder();
+  await prepareProviderLease();
   kubectl.mockImplementation(async (_command: string, args: string[]) => {
     if (args.includes('nodes')) return { stdout: readyNodes };
     if (args.includes('statefulset/akash-provider')) throw new Error('rollout timed out');
@@ -278,7 +506,7 @@ it('stops at provider installation and reads previous init logs for the failure'
     };
   });
 
-  await OrderStatus.run([orderId], root);
+  await LeaseStatus.run([leaseId], root);
 
   expect(kubectl).toHaveBeenLastCalledWith(
     'kubectl',
@@ -300,7 +528,7 @@ it('stops at provider installation and reads previous init logs for the failure'
 });
 
 it('checks provider registration before verifying LAN listeners', async () => {
-  await prepareProviderOrder();
+  await prepareProviderLease();
   kubectl.mockImplementation(async (command: string, args: string[]) => {
     if (args.includes('nodes')) return { stdout: readyNodes };
     if (command === 'ss') {
@@ -311,7 +539,7 @@ it('checks provider registration before verifying LAN listeners', async () => {
     }
     return { stdout: '' };
   });
-  await OrderStatus.run([orderId], root);
+  await LeaseStatus.run([leaseId], root);
   expect(output).toContain(
     '[✓] Step 6. Install and verify the provider · Provider rollout is ready and registered on sandbox-2',
   );
@@ -323,7 +551,7 @@ it('checks provider registration before verifying LAN listeners', async () => {
 it('marks the step failed when gRPC reports a different network', async () => {
   unlockTenantWallet();
   sdk.getLatestBlock.mockResolvedValue({ block: { header: { chainId: 'akashnet-2' } } });
-  await OrderStatus.run([orderId], root);
+  await LeaseStatus.run([leaseId], root);
   expect(sdk.getProvider).not.toHaveBeenCalled();
   expect(output).toContain(
     '  [✗] Akash RPC and gRPC network · Network mismatch: expected sandbox-2, RPC=sandbox-2, gRPC=akashnet-2.',
@@ -336,7 +564,7 @@ it('marks the step failed when gRPC reports a different network', async () => {
 it('reports when the assigned provider gateway is unavailable', async () => {
   unlockTenantWallet();
   sdk.getStatus.mockRejectedValue(new Error('Connection refused'));
-  await OrderStatus.run([orderId], root);
+  await LeaseStatus.run([leaseId], root);
   expect(output).toContain(
     `  [✗] Provider gateway reachable · Provider ${provider} is unavailable: Connection refused`,
   );
@@ -356,7 +584,7 @@ it('shows a red failure marker and the cause when the RPC hostname does not reso
   const colorLevel = chalk.level;
   chalk.level = 1;
   try {
-    await OrderStatus.run([orderId], root);
+    await LeaseStatus.run([leaseId], root);
   } finally {
     chalk.level = colorLevel;
   }

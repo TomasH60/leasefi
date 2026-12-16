@@ -50,11 +50,8 @@
       "claim": {
         "description": "Read compute option claims from an EVM chain"
       },
-      "order": {
-        "description": "Manage local orders for registered claims"
-      },
       "lease": {
-        "description": "Inspect leases and accept provider bids"
+        "description": "Manage saved leases, inspect Akash leases and accept provider bids"
       },
       "provider": {
         "description": "Inspect registered providers"

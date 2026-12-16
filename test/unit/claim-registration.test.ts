@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -39,6 +39,7 @@ function claimSnapshot(
           strike: 1000000n,
           akashTenantAddress: 'akash1tenant',
           akashProviderAddress: 'akash1provider',
+          akashRateScaled: 1666666666n,
         },
       },
     ],
@@ -61,15 +62,36 @@ afterEach(async () => {
   await rm(profile, { recursive: true, force: true });
 });
 
-it('infers both roles from their EVM addresses and lists them with the saved orders', async () => {
-  const tenantOrder = await registerClaim(rpc, claimSnapshot(tenant), 1n);
-  const providerOrder = await registerClaim(rpc, claimSnapshot(provider), 1n);
-  expect(tenantOrder.record.role).toBe('tenant');
-  expect(providerOrder.record.role).toBe('provider');
+it('infers both roles from their EVM addresses and lists them with the saved leases', async () => {
+  const tenantLease = await registerClaim(rpc, claimSnapshot(tenant), 1n);
+  const providerLease = await registerClaim(rpc, claimSnapshot(provider), 1n);
+  expect(tenantLease.record.role).toBe('tenant');
+  expect(providerLease.record.role).toBe('provider');
+  const saved = JSON.parse(await readFile(tenantLease.path, 'utf8'));
+  expect(saved).toMatchObject({
+    market,
+    claimId: '1',
+    exerciseTxHash,
+    roles: ['tenant'],
+    slotStart: '0',
+    slotEnd: '3600',
+    deliveryConfirmed: false,
+    akashRateUactPerBlock: '1666.666666',
+  });
+  expect(saved.claim).toEqual({
+    exerciser: tenant,
+    provider,
+    tokenId: '0',
+    positionId: '1',
+    strike: '1000000',
+    akashTenantAddress: 'akash1tenant',
+    akashProviderAddress: 'akash1provider',
+    akashRateScaled: '1666666666',
+  });
   expect(await listClaimRegistrations()).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ orderId: tenantOrder.orderId, role: 'tenant' }),
-      expect.objectContaining({ orderId: providerOrder.orderId, role: 'provider' }),
+      expect.objectContaining({ leaseId: tenantLease.leaseId, role: 'tenant' }),
+      expect.objectContaining({ leaseId: providerLease.leaseId, role: 'provider' }),
     ]),
   );
   await expect(registerClaim(rpc, claimSnapshot(provider), 1n, 'tenant')).rejects.toThrow(
@@ -83,13 +105,13 @@ it('requires a choice for a dual-role wallet and saves each role independently',
     '--role tenant or --role provider',
   );
   expect(readClaimDelivery).not.toHaveBeenCalled();
-  const tenantOrder = await registerClaim(rpc, snapshot, 1n, 'tenant');
-  const providerOrder = await registerClaim(rpc, snapshot, 1n, 'provider');
-  expect(tenantOrder.orderId).not.toBe(providerOrder.orderId);
-  await expect(registerClaim(rpc, snapshot, 1n, 'provider')).rejects.toThrow(providerOrder.orderId);
+  const tenantLease = await registerClaim(rpc, snapshot, 1n, 'tenant');
+  const providerLease = await registerClaim(rpc, snapshot, 1n, 'provider');
+  expect(tenantLease.leaseId).not.toBe(providerLease.leaseId);
+  await expect(registerClaim(rpc, snapshot, 1n, 'provider')).rejects.toThrow(providerLease.leaseId);
 });
 
-it('keeps a legacy order ID and detects duplicates for its inferred role', async () => {
+it('keeps a legacy lease ID and detects duplicates for its inferred role', async () => {
   const id = createHash('sha256').update(`${chainId}/${registry}/1/${provider}`).digest('hex');
   const snapshot = claimSnapshot(provider);
   const directory = join(profile, 'claims');
@@ -102,9 +124,31 @@ it('keeps a legacy order ID and detects duplicates for its inferred role', async
       registry,
       wallet: provider,
       registeredAt: '2026-01-01T00:00:00Z',
-      claim: { claimId: '1', exerciseTxHash, exerciser: tenant, provider },
+      claim: {
+        claimId: '1',
+        market,
+        exerciseTxHash,
+        exerciser: tenant,
+        provider,
+        akashRateUactPerBlock: '1666.666666',
+        strikeUsdcBaseUnits: '1000000',
+      },
     }),
   );
   await expect(registerClaim(rpc, snapshot, 1n)).rejects.toThrow(id);
-  expect(await listClaimRegistrations()).toMatchObject([{ orderId: id, role: 'provider' }]);
+  const [lease] = await listClaimRegistrations();
+  expect(lease).toMatchObject({
+    leaseId: id,
+    role: 'provider',
+    claimId: '1',
+    market,
+    exerciseTxHash,
+    akashRateUactPerBlock: '1666.666666',
+  });
+  expect(lease?.claim).toEqual({
+    exerciser: tenant,
+    provider,
+    strike: '1000000',
+    akashRateScaled: '1666666666',
+  });
 });

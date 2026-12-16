@@ -1,30 +1,30 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { link, mkdir, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isAddressEqual, type Address } from 'viem';
+import { formatUnits, isAddressEqual, parseUnits, type Address } from 'viem';
 import { dataDirectory, json } from './config-service.js';
 import { readClaimDelivery, type listOptionClaims } from './options-claims-service.js';
 
 type Claims = Awaited<ReturnType<typeof listOptionClaims>>;
-const orderIdPattern = /^[0-9a-f]{64}$/;
-export const orderRoles = ['tenant', 'provider'] as const;
-type OrderRole = (typeof orderRoles)[number];
+const leaseIdPattern = /^[0-9a-f]{64}$/;
+export const leaseRoles = ['tenant', 'provider'] as const;
+type LeaseRole = (typeof leaseRoles)[number];
 
 function claimRoles(
   wallet: Address,
   claim: { exerciser: Address; provider: Address },
-): OrderRole[] {
-  const roles: OrderRole[] = [];
+): LeaseRole[] {
+  const roles: LeaseRole[] = [];
   if (isAddressEqual(claim.exerciser, wallet)) roles.push('tenant');
   if (isAddressEqual(claim.provider, wallet)) roles.push('provider');
   return roles;
 }
 
-function orderRole(record: SavedClaimRegistration): OrderRole {
+function leaseRole(record: SavedClaimRegistration): LeaseRole {
   if (record.role) return record.role;
-  // Older orders used the tenant checklist for a wallet that matched both roles.
+  // Older registrations used the tenant checklist for a wallet that matched both roles.
   const [role] = claimRoles(record.wallet, record.claim);
-  if (!role) throw new Error(`The wallet on order ${record.id} does not match the saved claim.`);
+  if (!role) throw new Error(`The wallet on lease ${record.id} does not match the saved claim.`);
   return role;
 }
 
@@ -33,13 +33,13 @@ function duplicateClaimError(
   claimId: bigint,
   exerciseTxHash: string,
 ) {
-  if (previous.claim.exerciseTxHash !== exerciseTxHash) {
+  if (previous.exerciseTxHash !== exerciseTxHash) {
     return new Error(
       `Local registration at ${claimRegistrationPath(previous.id)} refers to a different exercise transaction.`,
     );
   }
   return new Error(
-    `Claim #${claimId} is already registered for this wallet as ${orderRole(previous)}. View the existing order with leasefi order status ${previous.id}`,
+    `Claim #${claimId} is already registered for this wallet as ${leaseRole(previous)}. View the existing lease with leasefi lease status ${previous.id}`,
   );
 }
 
@@ -47,7 +47,7 @@ export async function registerClaim(
   rpc: string,
   { chainId, blockNumber, registry, wallet, claims }: Claims,
   claimId: bigint,
-  requestedRole?: OrderRole,
+  requestedRole?: LeaseRole,
 ) {
   const matches = claims.filter((claim) => claim.claimId === claimId);
   if (matches.length > 1) {
@@ -57,8 +57,8 @@ export async function registerClaim(
   }
   const match = matches[0];
   if (!match) throw new Error('No matching claim for this wallet in the configured registry.');
-  const { market, exerciseTxHash, claim: terms } = match;
-  const roles = claimRoles(wallet, terms);
+  const { market, exerciseTxHash, claim } = match;
+  const roles = claimRoles(wallet, claim);
   const role = requestedRole ?? (roles.length === 1 ? roles[0] : undefined);
   if (!role) {
     if (roles.length === 0) throw new Error('The wallet does not match either role on this claim.');
@@ -71,7 +71,7 @@ export async function registerClaim(
   const key = `${chainId}/${registry.toLowerCase()}/${claimId}/${wallet.toLowerCase()}`;
   const legacyId = createHash('sha256').update(key).digest('hex');
   const legacy = await readSavedClaimRegistration(legacyId);
-  if (legacy && orderRole(legacy) === role)
+  if (legacy && leaseRole(legacy) === role)
     throw duplicateClaimError(legacy, claimId, exerciseTxHash);
 
   const { slotStart, slotEnd, deliveryConfirmed } = await readClaimDelivery(
@@ -79,16 +79,6 @@ export async function registerClaim(
     blockNumber,
     match,
   );
-  const claim = {
-    ...terms,
-    market,
-    claimId,
-    exerciseTxHash,
-    roles,
-    slotStart,
-    slotEnd,
-    deliveryConfirmed,
-  };
   const id = createHash('sha256').update(`${key}/${role}`).digest('hex');
   const record = {
     id,
@@ -99,6 +89,16 @@ export async function registerClaim(
     observedAtBlock: blockNumber,
     registry,
     wallet,
+    market,
+    claimId,
+    exerciseTxHash,
+    roles,
+    slotStart,
+    slotEnd,
+    deliveryConfirmed,
+    ...(claim.akashRateScaled === undefined
+      ? {}
+      : { akashRateUactPerBlock: formatUnits(claim.akashRateScaled, 6) }),
     claim,
   };
   const directory = join(dataDirectory(), 'claims');
@@ -109,7 +109,7 @@ export async function registerClaim(
   try {
     // Publish the complete record once. A repeated registration cannot overwrite local progress.
     await link(temporary, path);
-    return { created: true, orderId: id, path, record };
+    return { created: true, leaseId: id, path, record };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     const previous = await readClaimRegistration(id);
@@ -119,78 +119,115 @@ export async function registerClaim(
   }
 }
 
-interface SavedClaimRegistration {
+interface RegistrationFields {
   id: string;
-  role?: OrderRole;
+  role?: LeaseRole;
   registeredAt: string;
   chainId: number;
+  observedAtBlock?: string;
   registry: Address;
   wallet: Address;
-  claim: {
-    claimId: string;
-    market: Address;
-    exerciseTxHash: string;
-    exerciser: Address;
-    provider: Address;
-    tokenId: string;
-    positionId: string;
-    strike?: string;
-    strikeUsdcBaseUnits?: string;
-    akashTenantAddress: string;
-    akashProviderAddress?: string;
-    slotStart: string;
-    slotEnd: string;
-    deliveryConfirmed: boolean;
-  };
 }
 
-export function savedClaimFields(claim: SavedClaimRegistration['claim']) {
-  return {
-    exerciser: claim.exerciser,
-    provider: claim.provider,
-    tokenId: claim.tokenId,
-    positionId: claim.positionId,
-    strike: claim.strike ?? claim.strikeUsdcBaseUnits,
-    akashTenantAddress: claim.akashTenantAddress,
-    akashProviderAddress: claim.akashProviderAddress,
-  };
+interface LeaseMetadata {
+  claimId: string;
+  market: Address;
+  exerciseTxHash: string;
+  roles?: LeaseRole[];
+  slotStart: string;
+  slotEnd: string;
+  deliveryConfirmed: boolean;
+  akashRateUactPerBlock?: string;
 }
 
-function claimRegistrationPath(orderId: string) {
-  if (!orderIdPattern.test(orderId)) {
-    throw new Error('Enter the local order ID returned by leasefi claim register.');
+interface SavedClaim {
+  exerciser: Address;
+  provider: Address;
+  tokenId: string;
+  positionId: string;
+  strike?: string;
+  akashTenantAddress: string;
+  akashProviderAddress?: string;
+  akashRateScaled?: string;
+}
+
+type SavedClaimRegistration = RegistrationFields & LeaseMetadata & { claim: SavedClaim };
+type LegacyClaimRegistration = RegistrationFields & {
+  claim: SavedClaim & LeaseMetadata & { strikeUsdcBaseUnits?: string };
+};
+type StoredClaimRegistration = SavedClaimRegistration | LegacyClaimRegistration;
+
+function claimRegistrationPath(leaseId: string) {
+  if (!leaseIdPattern.test(leaseId)) {
+    throw new Error('Enter the local lease ID returned by leasefi claim register.');
   }
-  return join(dataDirectory(), 'claims', `${orderId}.json`);
+  return join(dataDirectory(), 'claims', `${leaseId}.json`);
 }
 
-function orderNotFound(orderId: string, cause?: unknown) {
-  return new Error(`Local order ${orderId} was not found in this LeaseFi profile.`, { cause });
+function leaseNotFound(leaseId: string, cause?: unknown) {
+  return new Error(`Local lease ${leaseId} was not found in this LeaseFi profile.`, { cause });
 }
 
 async function readSavedClaimRegistration(
-  orderId: string,
+  leaseId: string,
 ): Promise<SavedClaimRegistration | undefined> {
-  const path = claimRegistrationPath(orderId);
+  const path = claimRegistrationPath(leaseId);
+  let record: StoredClaimRegistration;
   try {
-    return JSON.parse(await readFile(path, 'utf8')) as SavedClaimRegistration;
+    record = JSON.parse(await readFile(path, 'utf8')) as StoredClaimRegistration;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
+  if ('claimId' in record) return record;
+
+  const { claim, ...registration } = record;
+  const {
+    claimId,
+    market,
+    exerciseTxHash,
+    roles,
+    slotStart,
+    slotEnd,
+    deliveryConfirmed,
+    akashRateUactPerBlock,
+    strikeUsdcBaseUnits,
+    ...terms
+  } = claim;
+  return {
+    ...registration,
+    claimId,
+    market,
+    exerciseTxHash,
+    ...(roles === undefined ? {} : { roles }),
+    slotStart,
+    slotEnd,
+    deliveryConfirmed,
+    ...(akashRateUactPerBlock === undefined ? {} : { akashRateUactPerBlock }),
+    claim: {
+      ...terms,
+      ...(terms.strike === undefined && strikeUsdcBaseUnits !== undefined
+        ? { strike: strikeUsdcBaseUnits }
+        : {}),
+      ...(terms.akashRateScaled === undefined && akashRateUactPerBlock !== undefined
+        ? { akashRateScaled: parseUnits(akashRateUactPerBlock, 6).toString() }
+        : {}),
+    },
+  };
 }
 
-export async function readClaimRegistration(orderId: string) {
-  const record = await readSavedClaimRegistration(orderId);
-  if (!record) throw orderNotFound(orderId);
-  return { ...record, role: orderRole(record) };
+export async function readClaimRegistration(leaseId: string) {
+  const record = await readSavedClaimRegistration(leaseId);
+  if (!record) throw leaseNotFound(leaseId);
+  return { ...record, role: leaseRole(record) };
 }
 
-export async function removeClaimRegistration(orderId: string): Promise<void> {
-  const path = claimRegistrationPath(orderId);
+export async function removeClaimRegistration(leaseId: string): Promise<void> {
+  const path = claimRegistrationPath(leaseId);
   try {
     await unlink(path);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw orderNotFound(orderId, error);
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw leaseNotFound(leaseId, error);
     throw error;
   }
 }
@@ -203,29 +240,33 @@ export async function listClaimRegistrations() {
       throw error;
     },
   );
-  const orders = [];
+  const leases = [];
   for (const entry of entries) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
-    const orderId = entry.name.slice(0, -5);
-    if (!orderIdPattern.test(orderId)) continue;
-    const record = await readSavedClaimRegistration(orderId);
+    const leaseId = entry.name.slice(0, -5);
+    if (!leaseIdPattern.test(leaseId)) continue;
+    const record = await readSavedClaimRegistration(leaseId);
     if (!record) continue;
-    orders.push({
-      orderId,
-      role: orderRole(record),
+    leases.push({
+      leaseId,
+      role: leaseRole(record),
       registeredAt: record.registeredAt,
       chainId: record.chainId,
+      observedAtBlock: record.observedAtBlock,
       registry: record.registry,
       wallet: record.wallet,
-      claimId: record.claim.claimId,
-      market: record.claim.market,
-      slotStart: record.claim.slotStart,
-      slotEnd: record.claim.slotEnd,
-      deliveryConfirmed: record.claim.deliveryConfirmed,
-      claim: savedClaimFields(record.claim),
+      claimId: record.claimId,
+      market: record.market,
+      exerciseTxHash: record.exerciseTxHash,
+      roles: record.roles,
+      slotStart: record.slotStart,
+      slotEnd: record.slotEnd,
+      deliveryConfirmed: record.deliveryConfirmed,
+      akashRateUactPerBlock: record.akashRateUactPerBlock,
+      claim: record.claim,
     });
   }
-  return orders.sort(
-    (a, b) => b.registeredAt.localeCompare(a.registeredAt) || a.orderId.localeCompare(b.orderId),
+  return leases.sort(
+    (a, b) => b.registeredAt.localeCompare(a.registeredAt) || a.leaseId.localeCompare(b.leaseId),
   );
 }

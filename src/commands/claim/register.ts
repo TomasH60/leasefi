@@ -5,7 +5,8 @@ import { json } from '../../services/config-service.js';
 import { listOptionClaims } from '../../services/options-claims-service.js';
 
 export default class ClaimRegister extends Command {
-  static override description = 'Register an exercised option claim as a local lease';
+  static override description =
+    'Register an exercised option claim as a lease in the local COP profile';
   static override args = {
     wallet: Args.string({
       required: true,

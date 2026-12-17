@@ -1,14 +1,14 @@
 {
-  "name": "leasefi",
+  "name": "compute-options-protocol-cli",
   "version": "0.1.0",
   "private": true,
-  "description": "A TypeScript CLI built with oclif",
+  "description": "Compute Options Protocol CLI for wallets, cross-chain funding, and tenant deployments",
   "type": "module",
   "engines": {
     "node": "^22.18.0 || ^24.0.0"
   },
   "bin": {
-    "leasefi": "bin/run.js"
+    "cop": "bin/run.js"
   },
   "files": [
     "bin/run.js",
@@ -27,8 +27,8 @@
     "prepack": "npm run build"
   },
   "oclif": {
-    "bin": "leasefi",
-    "dirname": "leasefi",
+    "bin": "cop",
+    "dirname": "cop",
     "commands": "./dist/commands",
     "topicSeparator": " ",
     "topics": {

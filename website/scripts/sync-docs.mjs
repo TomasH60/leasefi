@@ -56,7 +56,7 @@ const chapters = [
     slug: 'provider-cluster',
     title: 'Prepare the provider cluster',
     intro:
-      'Start on the provider PC. This guide is a native Linux (Ubuntu/Debian) lab using the public `sandbox-2` chain, not a private blockchain or a production provider installation. Install the listed tools before running the configuration commands. LeaseFi is introduced on the tenant machine after the infrastructure is ready.',
+      'Start on the provider PC. This guide is a native Linux (Ubuntu/Debian) lab using the public `sandbox-2` chain, not a private blockchain or a production provider installation. Install the listed tools before running the configuration commands. COP is introduced on the tenant machine after the infrastructure is ready.',
     body:
       section('## Provider requirements:', '## Tenant requirements:') +
       '\n\n' +
@@ -98,7 +98,7 @@ const chapters = [
     slug: 'tenant-identity',
     title: 'Set up the tenant wallet and certificate',
     intro:
-      'First [verify the provider connection](../tenant-setup/). These are the native Akash setup commands from the lab runbook. Keep the recovery phrase and tenant address: later you will import this same identity into LeaseFi, rather than create another funded account.',
+      'First [verify the provider connection](../tenant-setup/). These are the native Akash setup commands from the lab runbook. Keep the recovery phrase and tenant address: later you will import this same identity into COP, rather than create another funded account.',
     body: section('### Step 2. Create and fund the tenant', '### Step 4. Prepare the SSH'),
     next: 'tenant-workload',
     nextTitle: 'Prepare the SSH workload',
@@ -110,21 +110,21 @@ const chapters = [
       'Complete [wallet and certificate setup](../tenant-identity/) first. The SSH key controls access to your container; the wallet and client certificate control the deployment. Create the SDL on the tenant machine and ensure its placement attributes match the provider.',
     body: section('### Step 4. Prepare the SSH', '### Step 5. Fund and create').replace(
       'Next, fund the tenant wallet with ACT and create the on-chain deployment.',
-      'Your setup is ready for LeaseFi: keep this SSH key and `ssh.yaml` for the deployment workflow.',
+      'Your setup is ready for COP: keep this SSH key and `ssh.yaml` for the deployment workflow.',
     ),
     next: '../getting-started',
-    nextTitle: 'Install LeaseFi on the tenant machine',
+    nextTitle: 'Install COP on the tenant machine',
   },
   {
     slug: 'tenant-access',
     title: 'Connect to the deployed SSH container',
     intro:
-      'First [deploy with LeaseFi](../../deploy-with-leasefi/). In the original lab steps below, “Step 7” means the workload-status check that reports `forwarded_ports.ssh[].externalPort`; LeaseFi exposes it with `deployment status --workload`. Keep the deployment owner, provider address, and DSEQ from that workflow. The provider operator verifies the exposed workload port and firewall rules; the tenant connects with the SSH key.',
+      'First [deploy with COP](../../deploy-with-leasefi/). In the original lab steps below, “Step 7” means the workload-status check that reports `forwarded_ports.ssh[].externalPort`; COP exposes it with `deployment status --workload`. Keep the deployment owner, provider address, and DSEQ from that workflow. The provider operator verifies the exposed workload port and firewall rules; the tenant connects with the SSH key.',
     body:
       section('### Step 8. Verify', '### Step 10. Close') +
-      '\n\n## Finish the deployment\n\nReturn to [LeaseFi monitoring and cleanup](../../deploy-with-leasefi/#monitor-and-close) to inspect logs and close the deployment when finished.',
+      '\n\n## Finish the deployment\n\nReturn to [COP monitoring and cleanup](../../deploy-with-leasefi/#monitor-and-close) to inspect logs and close the deployment when finished.',
     next: '../deploy-with-leasefi',
-    nextTitle: 'Monitor and close with LeaseFi',
+    nextTitle: 'Monitor and close with COP',
   },
 ];
 for (const chapter of chapters) {

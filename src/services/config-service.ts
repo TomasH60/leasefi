@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { isAddress, zeroAddress } from 'viem';
+import { defaultProfileDirectory, readCopEnv } from '../lib/profile.js';
 
 export interface TenantConfig {
   network: string;
@@ -21,10 +21,7 @@ export const defaultTenantConfig: TenantConfig = {
   gasPrice: '0.025uakt',
 };
 export function dataDirectory(): string {
-  return resolve(
-    process.env.LEASEFI_CONFIG_DIR ??
-      join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'leasefi'),
-  );
+  return resolve(readCopEnv('COP_CONFIG_DIR') ?? defaultProfileDirectory());
 }
 const configPaths = {
   'akash.network': 'network',
@@ -102,18 +99,20 @@ export async function readConfig(overrides: Partial<TenantConfig> = {}): Promise
   const stored = await readSavedConfig(join(dataDirectory(), 'config.json'));
   const env: Partial<TenantConfig> = {};
   const names = {
-    network: 'LEASEFI_NETWORK',
-    rpc: 'LEASEFI_RPC_URL',
-    grpc: 'LEASEFI_GRPC_URL',
-    walletFile: 'LEASEFI_WALLET_FILE',
-    provider: 'LEASEFI_PROVIDER',
-    providerCa: 'LEASEFI_PROVIDER_CA',
-    gasPrice: 'LEASEFI_GAS_PRICE',
-    evmRpc: 'LEASEFI_OPTIONS_RPC_URL',
-    optionsRegistry: 'LEASEFI_OPTIONS_REGISTRY',
+    network: 'COP_NETWORK',
+    rpc: 'COP_RPC_URL',
+    grpc: 'COP_GRPC_URL',
+    walletFile: 'COP_WALLET_FILE',
+    provider: 'COP_PROVIDER',
+    providerCa: 'COP_PROVIDER_CA',
+    gasPrice: 'COP_GAS_PRICE',
+    evmRpc: 'COP_OPTIONS_RPC_URL',
+    optionsRegistry: 'COP_OPTIONS_REGISTRY',
   } as const;
-  for (const [key, name] of Object.entries(names))
-    if (process.env[name]) env[key as keyof TenantConfig] = process.env[name];
+  for (const [key, name] of Object.entries(names)) {
+    const value = readCopEnv(name);
+    if (value) env[key as keyof TenantConfig] = value;
+  }
   const config = { ...defaultTenantConfig, ...stored, ...env, ...overrides };
   validateConfig(config);
   return config;

@@ -1,6 +1,7 @@
 import { Command, Flags } from '@oclif/core';
 import chalk from 'chalk';
 import { bridgeFlags, parseEnvironment, parseSlippage } from '../../lib/bridge-flags.js';
+import { readCopEnv } from '../../lib/profile.js';
 import {
   getWalletPassword,
   getConfiguredWalletPath,
@@ -29,11 +30,11 @@ export default class BridgeSend extends Command {
   async run(): Promise<void> {
     const { flags } = await this.parse(BridgeSend);
     const environment = parseEnvironment(flags.environment);
-    const privateKey = process.env.LEASEFI_EVM_PRIVATE_KEY;
-    const rpcUrl = process.env.LEASEFI_EVM_RPC_URL;
+    const privateKey = readCopEnv('COP_EVM_PRIVATE_KEY');
+    const rpcUrl = readCopEnv('COP_EVM_RPC_URL');
 
-    if (!rpcUrl) this.error('Set LEASEFI_EVM_RPC_URL to the source EVM RPC URL.');
-    if (!privateKey) this.error('Set LEASEFI_EVM_PRIVATE_KEY to the source EVM private key.');
+    if (!rpcUrl) this.error('Set COP_EVM_RPC_URL to the source EVM RPC URL.');
+    if (!privateKey) this.error('Set COP_EVM_PRIVATE_KEY to the source EVM private key.');
 
     try {
       const walletService = new WalletService();

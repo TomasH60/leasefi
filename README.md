@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/assets/readme-banner.svg" alt="LeaseFi — EVM compatibility bridge and CLI wrapper" width="1200" />
+  <img src="docs/assets/readme-banner.svg" alt="Compute Options Protocol CLI" width="1200" />
 </p>
 
 <p align="center">
-  <strong>Akash wallets, cross-chain funding, and tenant deployments. From your terminal.</strong>
+  <strong>Use the <code>cop</code> command for Akash wallets, cross-chain funding, and tenant deployments.</strong>
 </p>
 
 <p align="center">
@@ -30,30 +30,30 @@
 Follow the [tenant setup](https://tomash60.github.io/leasefi/guides/tenant-setup/)
 to prepare the wallet, certificate, networking, and workload. If you supply the
 compute, complete the [provider setup](https://tomash60.github.io/leasefi/guides/provider-cluster/)
-first. Then install LeaseFi on the tenant machine and reuse that setup to deploy.
+first. Then install COP on the tenant machine and reuse that setup to deploy.
 
-### Install LeaseFi after setup
+### Install COP after setup
 
 Requires **Node.js 22.18+ (22.x) or 24.x**.
 
 ```sh
-git clone https://github.com/TomasH60/leasefi.git
-cd leasefi
+git clone https://github.com/TomasH60/leasefi.git compute-options-protocol-cli
+cd compute-options-protocol-cli
 npm ci
 npm run build
 npm link
 
-leasefi --help
+cop --help
 ```
 
 ### Explore
 
 ```sh
-leasefi config show
-leasefi wallet --help
-leasefi bridge --help
-leasefi deployment --help
-leasefi claim list --help
+cop config show
+cop wallet --help
+cop bridge --help
+cop deployment --help
+cop claim list --help
 ```
 
 > **In development.** Tenant commands default to `sandbox-2`. Start with the
@@ -64,9 +64,9 @@ leasefi claim list --help
 
 ### License
 
-LeaseFi's original code is licensed under the [MIT License](LICENSE).
+COP's original code is licensed under the [MIT License](LICENSE).
 
-LeaseFi uses the Apache-2.0-licensed Akash Chain SDK and Skip Go Client. Their
+COP uses the Apache-2.0-licensed Akash Chain SDK and Skip Go Client. Their
 licenses and attribution are included in [Third-party notices](THIRD_PARTY_NOTICES.md).
-LeaseFi is an independent project, not affiliated with or endorsed by Akash Network
+COP is an independent project, not affiliated with or endorsed by Akash Network
 or Skip Go. Dependencies retain their own licenses.

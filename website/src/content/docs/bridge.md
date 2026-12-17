@@ -4,7 +4,7 @@ description: Quote, send, and track cross-chain routes through Skip Go.
 ---
 
 This is an optional funding path after [tenant wallet setup](../guides/tenant-identity/)
-and [connecting that wallet to LeaseFi](../use-leasefi/). For the local sandbox lab,
+and [connecting that wallet to COP](../use-leasefi/). For the local sandbox lab,
 follow the faucet and ACT funding steps in [the deployment workflow](../deploy-with-leasefi/).
 The Sepolia → Osmosis testnet route does not fund `sandbox-2`.
 
@@ -17,11 +17,11 @@ by symbol, address, or denomination. If a symbol refers to multiple tokens on on
 the command reports the available identifiers instead of choosing one silently.
 
 Basic Skip Go routes work without an API key. Anonymous requests share a restrictive rate
-limit; `LEASEFI_SKIP_API_KEY` can be set later for authenticated access. Request a read-only
+limit; `COP_SKIP_API_KEY` can be set later for authenticated access. Request a read-only
 mainnet quote without signing or submitting anything:
 
 ```sh
-leasefi bridge quote \
+cop bridge quote \
   --environment mainnet \
   --amount 5 \
   --from-chain base \
@@ -40,11 +40,11 @@ wallet. The source address is derived from the private key, and the CLI refuses 
 if the RPC chain ID differs from `--from-chain`.
 
 ```sh
-export LEASEFI_WALLET_PASSWORD='your-wallet-password'
-export LEASEFI_EVM_RPC_URL=https://your-base-rpc.example
-export LEASEFI_EVM_PRIVATE_KEY=0x_DEDICATED_PRIVATE_KEY
+export COP_WALLET_PASSWORD='your-wallet-password'
+export COP_EVM_RPC_URL=https://your-base-rpc.example
+export COP_EVM_PRIVATE_KEY=0x_DEDICATED_PRIVATE_KEY
 
-leasefi bridge send \
+cop bridge send \
   --environment mainnet \
   --amount 5 \
   --from-chain base \
@@ -63,7 +63,7 @@ multi-transaction signing, broadcasting, relaying, and tracking.
 Check a printed transaction hash using the chain where that transaction was broadcast:
 
 ```sh
-leasefi bridge status 0x_SOURCE_TRANSACTION_HASH \
+cop bridge status 0x_SOURCE_TRANSACTION_HASH \
   --chain-id 8453
 ```
 

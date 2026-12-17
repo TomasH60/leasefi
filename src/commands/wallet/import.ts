@@ -1,5 +1,6 @@
 import { Command } from '@oclif/core';
 import chalk from 'chalk';
+import { readCopEnv } from '../../lib/profile.js';
 import {
   getWalletPassword,
   getConfiguredWalletPath,
@@ -11,7 +12,7 @@ export default class WalletImport extends Command {
   static override description = 'Import a recovery phrase into an encrypted Akash wallet';
 
   static override examples = [
-    'LEASEFI_WALLET_PASSWORD="a-long-password" LEASEFI_WALLET_MNEMONIC="word ..." <%= config.bin %> wallet import',
+    'COP_WALLET_PASSWORD="a-long-password" COP_WALLET_MNEMONIC="word ..." <%= config.bin %> wallet import',
   ];
 
   static override flags = {
@@ -20,9 +21,9 @@ export default class WalletImport extends Command {
 
   async run(): Promise<void> {
     const { flags } = await this.parse(WalletImport);
-    const mnemonic = process.env.LEASEFI_WALLET_MNEMONIC;
+    const mnemonic = readCopEnv('COP_WALLET_MNEMONIC');
     if (!mnemonic) {
-      this.error('Set LEASEFI_WALLET_MNEMONIC to the recovery phrase to import.');
+      this.error('Set COP_WALLET_MNEMONIC to the recovery phrase to import.');
     }
 
     try {

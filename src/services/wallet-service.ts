@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { mkdir, open, readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { DirectSecp256k1HdWallet, type OfflineDirectSigner } from '@cosmjs/proto-signing';
+import { defaultProfileDirectory, readCopEnv } from '../lib/profile.js';
 import { createInjectiveSigner } from './injective-signer.js';
 
 const ADDRESS_PREFIX = 'akash';
@@ -51,12 +51,11 @@ export class WalletServiceError extends Error {
 }
 
 export function getDefaultWalletPath(): string {
-  const configHome = process.env.XDG_CONFIG_HOME ?? resolve(homedir(), '.config');
-  return resolve(configHome, 'leasefi', 'wallet.json');
+  return resolve(defaultProfileDirectory(), 'wallet.json');
 }
 
 export function resolveWalletPath(path?: string): string {
-  return resolve(path ?? process.env.LEASEFI_WALLET_FILE ?? getDefaultWalletPath());
+  return resolve(path ?? readCopEnv('COP_WALLET_FILE') ?? getDefaultWalletPath());
 }
 
 export class WalletService {
@@ -172,7 +171,7 @@ export class WalletService {
   private validatePassword(password: string): void {
     if (password.length < MINIMUM_PASSWORD_LENGTH) {
       throw new WalletServiceError(
-        `LEASEFI_WALLET_PASSWORD must contain at least ${MINIMUM_PASSWORD_LENGTH} characters.`,
+        `COP_WALLET_PASSWORD must contain at least ${MINIMUM_PASSWORD_LENGTH} characters.`,
       );
     }
   }

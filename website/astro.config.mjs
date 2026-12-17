@@ -7,7 +7,7 @@ export default defineConfig({
   trailingSlash: 'always',
   integrations: [
     starlight({
-      title: 'LeaseFi',
+      title: 'Compute Options Protocol CLI',
       description: 'Wallets, cross-chain funding, and tenant deployments from your terminal.',
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/TomasH60/leasefi' }],
@@ -24,9 +24,9 @@ export default defineConfig({
             { label: '1. Prepare & connect', slug: 'guides/tenant-setup' },
             { label: '2. Wallet & certificate', slug: 'guides/tenant-identity' },
             { label: '3. Prepare the workload', slug: 'guides/tenant-workload' },
-            { label: '4. Install LeaseFi', slug: 'getting-started' },
+            { label: '4. Install COP', slug: 'getting-started' },
             { label: '5. Connect your tenant wallet', slug: 'use-leasefi' },
-            { label: '6. Deploy with LeaseFi', slug: 'deploy-with-leasefi' },
+            { label: '6. Deploy with COP', slug: 'deploy-with-leasefi' },
             { label: '7. Connect over SSH', slug: 'guides/tenant-access' },
           ],
         },

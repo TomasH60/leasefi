@@ -1,6 +1,6 @@
 # Tenant command groups
 
-`leasefi` manages tenant deployments. Docker/K3s installation, provider Helm releases,
+`cop` manages tenant deployments. Docker/K3s installation, provider Helm releases,
 Linux firewall and service networking, and `/etc/hosts` remain in
 [the lab setup guide](Akash%20local%20network%20deployment%20setup.md).
 These commands use the pinned Akash SDK directly, not an installed `provider-services` binary.
@@ -14,7 +14,7 @@ From the repository root, build and link the CLI before using the commands below
 npm ci
 npm run build
 npm link
-leasefi --help
+cop --help
 ```
 
 After updating the source, run `npm run build` again.
@@ -22,13 +22,13 @@ After updating the source, run `npm run build` again.
 ## Configuration and diagnostics
 
 ```sh
-leasefi config show
-leasefi config set akash.network sandbox-2
-leasefi config set akash.rpc https://rpc.sandbox-2.aksh.pw:443
-leasefi config set akash.grpc https://grpc.sandbox-2.aksh.pw:443
-leasefi config set akash.walletFile /absolute/path/to/wallet.json
-leasefi doctor
-leasefi provider status akash1_PROVIDER_ADDRESS
+cop config show
+cop config set akash.network sandbox-2
+cop config set akash.rpc https://rpc.sandbox-2.aksh.pw:443
+cop config set akash.grpc https://grpc.sandbox-2.aksh.pw:443
+cop config set akash.walletFile /absolute/path/to/wallet.json
+cop doctor
+cop provider status akash1_PROVIDER_ADDRESS
 ```
 
 Configuration precedence: command flags, environment variables, saved configuration,
@@ -39,26 +39,26 @@ transactions are needed to test this workflow.
 
 The `akash` section holds `network`, `rpc`, `grpc`, `gasPrice`, `walletFile`,
 `provider`, and `providerCa`. The `evm` section holds `rpc` and `optionsRegistry`.
-Both sections live in one `config.json`, and `leasefi config show` prints its
+Both sections live in one `config.json`, and `cop config show` prints its
 effective values in the same shape. Existing flat files continue working and
 are converted the next time you run `config set`.
 
 `akash.provider` is the default for `provider status`; deployment bid selection is explicit.
-Environment overrides: `LEASEFI_NETWORK`, `LEASEFI_RPC_URL`, `LEASEFI_GRPC_URL`,
-`LEASEFI_GAS_PRICE`, `LEASEFI_WALLET_FILE`, `LEASEFI_PROVIDER`, `LEASEFI_PROVIDER_CA`.
+Environment overrides: `COP_NETWORK`, `COP_RPC_URL`, `COP_GRPC_URL`,
+`COP_GAS_PRICE`, `COP_WALLET_FILE`, `COP_PROVIDER`, `COP_PROVIDER_CA`.
 Existing wallet commands and bridge sending also respect the saved wallet path.
 Bridge `--environment` still selects Skip's networks independently of tenant configuration.
 
 Configuration, transaction records, certificates, and deployment records live under
-`$XDG_CONFIG_HOME/leasefi` (default `~/.config/leasefi`). Override the storage directory
-with `LEASEFI_CONFIG_DIR`. This does not move an existing wallet automatically.
+`$XDG_CONFIG_HOME/cop` (default `~/.config/cop`). Override the storage directory
+with `COP_CONFIG_DIR`. Use `COP_WALLET_FILE` or `--wallet-file` for a wallet stored elsewhere.
 Do not store passwords or private keys with `config set`.
 
-When upgrading from a previously named build, existing data is not moved automatically.
-Set `LEASEFI_CONFIG_DIR` to your existing configuration directory and
-`LEASEFI_WALLET_FILE` to your existing encrypted wallet file to reuse them. Update shell
-scripts to use `leasefi` and the `LEASEFI_*` environment variables, then rerun `npm link`
-from the project root to install the renamed command.
+When upgrading from LeaseFi, rerun `npm link` from the project root and update shell
+scripts to use `cop`. If the `cop` directory does not exist, the CLI uses an existing
+`leasefi` directory in the same location, including its default wallet. Existing
+`LEASEFI_*` environment variables still work. When both prefixes are set, `COP_*`
+takes precedence.
 
 ## List compute option claims from Anvil
 
@@ -66,13 +66,13 @@ Set the EVM RPC and the deployed compute options registry address, then pass the
 public wallet address you want to inspect.
 
 ```sh
-leasefi config set evm.rpc http://127.0.0.1:8545
-leasefi config set evm.optionsRegistry "$REGISTRY_ADDRESS"
-leasefi claim list "$EVM_WALLET_ADDRESS"
+cop config set evm.rpc http://127.0.0.1:8545
+cop config set evm.optionsRegistry "$REGISTRY_ADDRESS"
+cop claim list "$EVM_WALLET_ADDRESS"
 ```
 
-Override the saved values with `LEASEFI_OPTIONS_RPC_URL` and
-`LEASEFI_OPTIONS_REGISTRY`, or with `--evm-rpc` and `--registry`. The command
+Override the saved values with `COP_OPTIONS_RPC_URL` and
+`COP_OPTIONS_REGISTRY`, or with `--evm-rpc` and `--registry`. The command
 uses public RPC reads, so it needs no private key, wallet file, or wallet
 password. These settings are separate from the Akash and bridge connections.
 
@@ -92,25 +92,25 @@ Register a local lease using the tenant or provider's public EVM address and
 claim ID. Registration requires no wallet file or password.
 
 ```sh
-leasefi claim register "$EVM_WALLET_ADDRESS" 1
+cop claim register "$EVM_WALLET_ADDRESS" 1
 ```
 
 The command returns `leaseId`, the local record, and its path in the profile's `claims/`
 directory. It uses the same read-only lookup as `claim list`, then selects the
 requested claim from the results and saves it locally. Registration is scoped
-to the chain, registry, claim ID, EVM wallet, and role. LeaseFi infers
+to the chain, registry, claim ID, EVM wallet, and role. COP infers
 `tenant` from the claim's EVM exerciser and `provider` from the assigned EVM
 provider. If the wallet matches both, run `claim register` with `--role tenant`
 or `--role provider` to create the corresponding lease. A duplicate registration
 prints the existing lease ID in the error.
 
-List the leases saved in the current LeaseFi profile, then open a checklist using
+List the leases saved in the current COP profile, then open a checklist using
 a `leaseId` from the JSON output. `lease status` also checks live Akash
 connectivity for pending leases.
 
 ```sh
-leasefi lease list
-leasefi lease status "$LEASE_ID"
+cop lease list
+cop lease status "$LEASE_ID"
 ```
 
 The nested `claim` contains the fields returned by the on-chain claim getter.
@@ -126,17 +126,17 @@ Markets with version 12 use an immutable EVM binding. After exercise and before
 the delivery hour starts, register the tenant lease and prepare its binding:
 
 ```sh
-leasefi lease prepare "$LEASE_ID" --sdl gpu.yaml
+cop lease prepare "$LEASE_ID" --sdl gpu.yaml
 ```
 
 The SDL must have one placement group requesting exactly one GPU across all
-replicas. LeaseFi reads the model and VRAM from the option contract. For the
+replicas. COP reads the model and VRAM from the option contract. For the
 current options, request an NVIDIA RTX 5090 with `ram: 32Gi`. Choose `uact` pricing with a cap at least
 as high as the claim rate. The plan includes the Akash network, DSEQ, group 1,
 and Akash's canonical manifest hash. In the frontend, select the claim under
 **Positions**, click **Bind deployment**, paste the plan, and sign with the
-exerciser wallet. Use the same SDL with `leasefi lease status "$LEASE_ID" --sdl
-gpu.yaml` after the binding confirms. LeaseFi uses the bound DSEQ and checks the
+exerciser wallet. Use the same SDL with `cop lease status "$LEASE_ID" --sdl
+gpu.yaml` after the binding confirms. COP uses the bound DSEQ and checks the
 hash before submitting. Retrying `lease prepare` after binding returns the
 original plan when the inputs match.
 
@@ -147,7 +147,7 @@ builds the image and publishes it to GitHub Container Registry when a matching
 release tag is pushed. If the package is private, configure registry pull
 credentials for the provider cluster.
 
-From the LeaseFi repository root, install the patched image and the pricing
+From the CLI repository root, install the patched image and the pricing
 script using the provider's existing Helm values:
 
 ```sh
@@ -169,18 +169,20 @@ the Akash v0.16.2 pricing input format. Here is an example for one replica
 with one CPU, 1 GiB RAM, 1 GiB ephemeral storage, and one endpoint:
 
 ```json
-[{
-  "cpu": 1000,
-  "memory": 1073741824,
-  "gpu": {
-    "units": 1,
-    "attributes": {"vendor": {"nvidia": {"model": "rtx5090", "ram": "32Gi"}}}
-  },
-  "storage": [{"class": "ephemeral", "size": 1073741824}],
-  "count": 1,
-  "endpoint_quantity": 1,
-  "ip_lease_quantity": 0
-}]
+[
+  {
+    "cpu": 1000,
+    "memory": 1073741824,
+    "gpu": {
+      "units": 1,
+      "attributes": { "vendor": { "nvidia": { "model": "rtx5090", "ram": "32Gi" } } }
+    },
+    "storage": [{ "class": "ephemeral", "size": 1073741824 }],
+    "count": 1,
+    "endpoint_quantity": 1,
+    "ip_lease_quantity": 0
+  }
+]
 ```
 
 The provider's existing `AKASH_CHAIN_ID` must match the network in the binding.
@@ -213,13 +215,13 @@ the Akash close commits.
 The checklist uses `[✓]` for completed checks, `[✗]` for failed checks, and `[ ]`
 for pending steps.
 Run the status command for a pending tenant lease on the tenant PC. It follows
-the LeaseFi tenant setup and deployment guides in order, from the wallet and
+the COP tenant setup and deployment guides in order, from the wallet and
 provider connection through the certificate, workload and funds, deployment,
 leases, and workload readiness. Each failed check links to its guide section.
 Later checks stay blocked after a failure or a step that still needs action.
 
-The configured wallet must unlock with `LEASEFI_WALLET_PASSWORD` and match the
-claim's `akashTenantAddress`. Use `akash.walletFile` or `LEASEFI_WALLET_FILE` to
+The configured wallet must unlock with `COP_WALLET_PASSWORD` and match the
+claim's `akashTenantAddress`. Use `akash.walletFile` or `COP_WALLET_FILE` to
 select that wallet. The SDL defaults to `ssh.yaml` in the current directory.
 After the prerequisites pass, the interactive checklist offers to create the
 deployment with the live minimum deposit, accept bids from the claim's provider,
@@ -227,17 +229,17 @@ and upload the manifest. The prompt defaults to No. Non-interactive runs only
 inspect status.
 
 ```sh
-leasefi lease status "$LEASE_ID" --sdl ssh.yaml
+cop lease status "$LEASE_ID" --sdl ssh.yaml
 ```
 
-After confirmation, LeaseFi saves the deployment sequence and SDL path for the
+After confirmation, COP saves the deployment sequence and SDL path for the
 lease. Run `lease status` again to inspect or resume it. Use `--dseq "$DSEQ"` when
 you want to inspect a deployment you created separately. The deployment workflow
 waits up to five minutes per bid or readiness check.
 
 Both roles show the runtime status and the claim's scheduled delivery window.
 `Running` means every group has an active lease from the claim provider and its
-workloads are ready. When historical block data is available, LeaseFi shows the
+workloads are ready. When historical block data is available, COP shows the
 time the last of those leases became active. The scheduled end comes from the
 claim. For bound leases, the patched provider starts teardown at that scheduled
 end.
@@ -247,22 +249,22 @@ checks Steps 1–7 of the [local provider setup guide](Akash%20local%20network%2
 in order. A failure links to its guide section and blocks later checks until
 the next run. Step 7 verifies local TCP listeners. Test access from the tenant
 machine to confirm that it can reach the provider over the LAN.
-For live runtime status, pass the tenant's deployment sequence. LeaseFi verifies
+For live runtime status, pass the tenant's deployment sequence. COP verifies
 the claim's tenant and provider on Akash and checks workload readiness in the
 provider's Kubernetes cluster.
 
 ```sh
-leasefi lease status "$PROVIDER_LEASE_ID" --dseq "$DSEQ"
+cop lease status "$PROVIDER_LEASE_ID" --dseq "$DSEQ"
 ```
 
 Use the `leaseId` printed by `claim register`. Existing registrations keep
-their IDs. If an older registration's wallet matched both roles, LeaseFi treats
+their IDs. If an older registration's wallet matched both roles, COP treats
 it as a tenant lease and allows a separate provider registration.
 
 Remove a saved lease from the current profile using its local ID.
 
 ```sh
-leasefi lease remove "$LEASE_ID"
+cop lease remove "$LEASE_ID"
 ```
 
 This works offline and deletes the local record. The on-chain claim can be
@@ -274,13 +276,13 @@ Reuse `wallet create`, `wallet import`, and `wallet address`. The CLI password i
 separate from MetaMask's password and the source EVM private key.
 
 ```sh
-leasefi wallet balance
+cop wallet balance
 # A public address can be inspected without unlocking a wallet:
-leasefi wallet balance akash1_ADDRESS
-leasefi fund mint-act 5000000uakt --yes
-leasefi wallet balance
-leasefi cert create --yes
-leasefi cert status
+cop wallet balance akash1_ADDRESS
+cop fund mint-act 5000000uakt --yes
+cop wallet balance
+cop cert create --yes
+cop cert status
 ```
 
 Get sandbox AKT through the faucet in the lab guide. `mint-act` burns the explicit
@@ -300,19 +302,19 @@ The following values are examples: use the live minimum deposit from `doctor` an
 review the SDL's pricing cap. All mutation commands require `--yes`.
 
 ```sh
-leasefi deployment init web.yaml
+cop deployment init web.yaml
 # Edit image, resources, placement attributes, and pricing before deployment.
-leasefi deployment validate web.yaml
+cop deployment validate web.yaml
 
 export DSEQ="$(date +%s)"
-leasefi deployment create web.yaml --dseq "$DSEQ" --deposit 500000uact --yes
-leasefi deployment bids "$DSEQ"
-leasefi lease create "$DSEQ" --provider akash1_PROVIDER_ADDRESS --gseq 1 --oseq 1 --bseq 1 --yes
-leasefi lease list "$DSEQ"
-leasefi deployment manifest send web.yaml "$DSEQ" --provider akash1_PROVIDER_ADDRESS --yes
-leasefi deployment status "$DSEQ" --workload --provider akash1_PROVIDER_ADDRESS
-leasefi deployment logs "$DSEQ" --provider akash1_PROVIDER_ADDRESS --follow
-leasefi deployment close "$DSEQ" --yes
+cop deployment create web.yaml --dseq "$DSEQ" --deposit 500000uact --yes
+cop deployment bids "$DSEQ"
+cop lease create "$DSEQ" --provider akash1_PROVIDER_ADDRESS --gseq 1 --oseq 1 --bseq 1 --yes
+cop lease list "$DSEQ"
+cop deployment manifest send web.yaml "$DSEQ" --provider akash1_PROVIDER_ADDRESS --yes
+cop deployment status "$DSEQ" --workload --provider akash1_PROVIDER_ADDRESS
+cop deployment logs "$DSEQ" --provider akash1_PROVIDER_ADDRESS --follow
+cop deployment close "$DSEQ" --yes
 ```
 
 Use the actual group/order/bid sequences printed by `deployment bids`; the example
@@ -328,7 +330,7 @@ units, avoiding floating-point conversions.
 The web template is optional. For SSH, use your guide's SSH SDL and an existing SSH key:
 
 ```sh
-leasefi deployment ssh "$DSEQ" --service ssh --user akash \
+cop deployment ssh "$DSEQ" --service ssh --user akash \
   --identity "$HOME/.ssh/akash_lab_ed25519" --port 2222
 ```
 
@@ -342,7 +344,7 @@ After funding and certificate publication, an explicit provider can be used for 
 full workflow. The SDL's pricing caps bound the bids you have authorized.
 
 ```sh
-leasefi deployment deploy web.yaml --dseq "$DSEQ" \
+cop deployment deploy web.yaml --dseq "$DSEQ" \
   --deposit 500000uact --provider akash1_PROVIDER_ADDRESS --yes
 ```
 
@@ -354,8 +356,8 @@ A timeout leaves the deployment open and potentially accruing charges.
 After an interruption, inspect chain state first:
 
 ```sh
-leasefi deployment status "$DSEQ"
-leasefi deployment deploy web.yaml --dseq "$DSEQ" \
+cop deployment status "$DSEQ"
+cop deployment deploy web.yaml --dseq "$DSEQ" \
   --provider akash1_PROVIDER_ADDRESS --resume --yes
 ```
 

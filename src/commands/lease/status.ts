@@ -128,7 +128,7 @@ export default class LeaseStatus extends Command {
       this.log(`Bound deployment ${binding.network} / ${binding.dseq} / group ${binding.gseq}`);
     if (bindingPending)
       this.log(
-        `Bind the claim in the frontend using the output of leasefi lease prepare ${record.id} --sdl <file>.`,
+        `Bind the claim in the frontend using the output of cop lease prepare ${record.id} --sdl <file>.`,
       );
     const window = { start: Number(record.slotStart) * 1000, end: Number(record.slotEnd) * 1000 };
     const start = new Date(window.start).toISOString();

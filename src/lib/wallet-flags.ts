@@ -1,10 +1,11 @@
 import { readConfig } from '../services/config-service.js';
 import { Flags } from '@oclif/core';
 import { resolveWalletPath } from '../services/wallet-service.js';
+import { readCopEnv } from './profile.js';
 
 export const walletFileFlag = Flags.string({
   description: 'Encrypted wallet file path',
-  env: 'LEASEFI_WALLET_FILE',
+  env: 'COP_WALLET_FILE',
   helpValue: '<path>',
 });
 
@@ -13,9 +14,9 @@ export function getWalletPath(path?: string): string {
 }
 
 export function getWalletPassword(): string {
-  const password = process.env.LEASEFI_WALLET_PASSWORD;
+  const password = readCopEnv('COP_WALLET_PASSWORD');
   if (!password) {
-    throw new Error('Set LEASEFI_WALLET_PASSWORD to unlock the encrypted wallet.');
+    throw new Error('Set COP_WALLET_PASSWORD to unlock the encrypted wallet.');
   }
   return password;
 }

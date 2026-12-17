@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 let directory: string;
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'leasefi-command-'));
+  directory = await mkdtemp(join(tmpdir(), 'cop-command-'));
 });
 afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
@@ -19,12 +19,12 @@ function run(...args: string[]) {
     timeout: 10_000,
     env: {
       ...process.env,
-      LEASEFI_CONFIG_DIR: directory,
-      LEASEFI_NETWORK: '',
-      LEASEFI_OPTIONS_RPC_URL: '',
-      LEASEFI_OPTIONS_REGISTRY: '',
-      LEASEFI_WALLET_PASSWORD: '',
-      LEASEFI_WALLET_FILE: '',
+      COP_CONFIG_DIR: directory,
+      COP_NETWORK: '',
+      COP_OPTIONS_RPC_URL: '',
+      COP_OPTIONS_REGISTRY: '',
+      COP_WALLET_PASSWORD: '',
+      COP_WALLET_FILE: '',
     },
   });
   if (result.error) throw result.error;
@@ -36,6 +36,7 @@ describe('tenant CLI', { timeout: 45_000 }, () => {
   it('discovers nested command groups and resume flags', () => {
     const help = run('deployment', 'deploy', '--help');
     expect(help.status, help.stderr).toBe(0);
+    expect(help.stdout).toContain('cop deployment deploy');
     expect(help.stdout).toContain('--resume');
     const manifest = run('deployment', 'manifest', 'send', '--help');
     expect(manifest.status, manifest.stderr).toBe(0);

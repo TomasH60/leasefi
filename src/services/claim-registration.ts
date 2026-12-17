@@ -39,7 +39,7 @@ function duplicateClaimError(
     );
   }
   return new Error(
-    `Claim #${claimId} is already registered for this wallet as ${leaseRole(previous)}. View the existing lease with leasefi lease status ${previous.id}`,
+    `Claim #${claimId} is already registered for this wallet as ${leaseRole(previous)}. View the existing lease with cop lease status ${previous.id}`,
   );
 }
 
@@ -159,13 +159,13 @@ type StoredClaimRegistration = SavedClaimRegistration | LegacyClaimRegistration;
 
 function claimRegistrationPath(leaseId: string) {
   if (!leaseIdPattern.test(leaseId)) {
-    throw new Error('Enter the local lease ID returned by leasefi claim register.');
+    throw new Error('Enter the local lease ID returned by cop claim register.');
   }
   return join(dataDirectory(), 'claims', `${leaseId}.json`);
 }
 
 function leaseNotFound(leaseId: string, cause?: unknown) {
-  return new Error(`Local lease ${leaseId} was not found in this LeaseFi profile.`, { cause });
+  return new Error(`Local lease ${leaseId} was not found in this COP profile.`, { cause });
 }
 
 async function readSavedClaimRegistration(

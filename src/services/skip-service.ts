@@ -18,6 +18,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { BridgeEnvironment } from '../lib/bridge-flags.js';
+import { readCopEnv } from '../lib/profile.js';
 
 type SkipAssetMap = NonNullable<Awaited<ReturnType<typeof assets>>>;
 type SkipAsset = SkipAssetMap[string][number];
@@ -117,7 +118,7 @@ export function normalizeEvmPrivateKey(privateKey: string): Hex {
   const normalized = trimmed.startsWith('0x') ? trimmed : `0x${trimmed}`;
   if (!/^0x[\da-fA-F]{64}$/.test(normalized)) {
     throw new SkipServiceError(
-      'LEASEFI_EVM_PRIVATE_KEY must contain exactly 64 hexadecimal characters, optionally prefixed with 0x.',
+      'COP_EVM_PRIVATE_KEY must contain exactly 64 hexadecimal characters, optionally prefixed with 0x.',
     );
   }
   return normalized as Hex;
@@ -158,7 +159,7 @@ export class SkipService {
     private readonly environment: BridgeEnvironment = 'testnet',
     private readonly signerFactory: EvmSignerFactory = createEvmSigner,
   ) {
-    this.api.configure(process.env.LEASEFI_SKIP_API_KEY);
+    this.api.configure(readCopEnv('COP_SKIP_API_KEY'));
   }
 
   async getBridgeQuote(request: BridgeRequest): Promise<BridgeQuote> {

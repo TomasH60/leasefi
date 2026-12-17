@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <rect width="64" height="64" rx="16" fill="#11151e"/>
-  <text x="32" y="46" text-anchor="middle" fill="#B48EF0" font-family="system-ui, sans-serif" font-size="40" font-weight="600" letter-spacing="-2">Fi</text>
+  <text x="32" y="40" text-anchor="middle" fill="#B48EF0" font-family="system-ui, sans-serif" font-size="22" font-weight="600" letter-spacing="-1">COP</text>
 </svg>

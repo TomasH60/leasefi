@@ -1,6 +1,6 @@
 ---
 title: Test and operate the provider
-description: Verify your configured provider using a separate tenant and LeaseFi.
+description: Verify your configured provider using a separate tenant and COP.
 ---
 
 Complete [provider API networking](../guides/provider-network/) first. At this
@@ -13,12 +13,12 @@ the placement attribute `lab: tomas-ssh` used in this lab. Keep the provider API
 port-forwarding terminal open. Keep provider wallet material on the provider PC.
 
 On another machine, follow the [tenant setup](../guides/tenant-setup/). It prepares
-the wallet, certificate, SSH key, and SDL before introducing LeaseFi. Use a separate
+the wallet, certificate, SSH key, and SDL before introducing COP. Use a separate
 tenant wallet even when you operate both sides.
 
-## Verify a deployment with LeaseFi
+## Verify a deployment with COP
 
-After the tenant has [connected its wallet to LeaseFi](../use-leasefi/), follow
+After the tenant has [connected its wallet to COP](../use-leasefi/), follow
 [the deployment walkthrough](../deploy-with-leasefi/). Verify each milestone:
 
 1. The tenant can query the provider and create a deployment on `sandbox-2`.
@@ -54,12 +54,12 @@ service port and the applicable host and network firewall rules.
 The [original lab operations checks](../guides/local-provider/#provider-pc-checks)
 include filtering provider logs for an owner and deployment sequence.
 
-LeaseFi manages the tenant's interaction with your provider. Continue using Helm,
+COP manages the tenant's interaction with your provider. Continue using Helm,
 Kubernetes, and `provider-services` for provider infrastructure and wallet operations.
 
 ## Related official Akash documentation
 
 - [Provider installation](https://akash.network/docs/providers/setup-and-installation/kubespray/provider-installation/)
 
-These describe the upstream Akash workflow. The LeaseFi commands on this page
+These describe the upstream Akash workflow. The COP commands on this page
 wrap that workflow; use the sandbox network and lab settings from this guide.

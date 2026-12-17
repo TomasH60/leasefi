@@ -60,7 +60,7 @@ async function checkNetwork(tenant: TenantService, provider: string) {
 async function checkCertificate(tenant: TenantService, owner: string) {
   const local = await tenant.certificate(owner).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error('Tenant client certificate is missing. Run leasefi cert create --yes.', {
+      throw new Error('Tenant client certificate is missing. Run cop cert create --yes.', {
         cause: error,
       });
     }
@@ -75,7 +75,7 @@ async function checkCertificate(tenant: TenantService, owner: string) {
     )
   ) {
     throw new Error(
-      'The local client certificate is not published as valid for this tenant. Run leasefi cert create --yes.',
+      'The local client certificate is not published as valid for this tenant. Run cop cert create --yes.',
     );
   }
   return 'Tenant client certificate is valid and published';
@@ -165,8 +165,8 @@ export async function checkTenantSetup(
           },
         },
         {
-          label: 'Step 3. Prepare LeaseFi’s client certificate',
-          docs: 'use-leasefi/#prepare-leasefis-client-certificate',
+          label: 'Step 3. Prepare the client certificate',
+          docs: 'use-leasefi/#prepare-the-client-certificate',
           run: async () => checkCertificate(await service(), owner),
         },
         {

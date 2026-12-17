@@ -1,26 +1,26 @@
 ---
 title: Command reference
-description: Find the leasefi command for each stage of the tenant and bridge workflows.
+description: Find the cop command for each stage of the tenant and bridge workflows.
 ---
 
-Use `leasefi <command> --help` for the full argument and flag reference for your
+Use `cop <command> --help` for the full argument and flag reference for your
 installed version. Run `npm run build` after updating the CLI source.
 
 ## Configuration and diagnostics
 
-| Command                     | Purpose                                                      |
-| --------------------------- | ------------------------------------------------------------ |
-| `config show`               | Show effective Akash and EVM configuration.                         |
-| `config set <section.key> <value>` | Save an Akash or EVM setting.                                  |
-| `doctor`                    | Check chain connectivity, wallet balances, and certificates. |
-| `provider status [address]` | Inspect a registered provider.                               |
+| Command                            | Purpose                                                      |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `config show`                      | Show effective Akash and EVM configuration.                  |
+| `config set <section.key> <value>` | Save an Akash or EVM setting.                                |
+| `doctor`                           | Check chain connectivity, wallet balances, and certificates. |
+| `provider status [address]`        | Inspect a registered provider.                               |
 
 ## Wallets and funding
 
 | Command                         | Purpose                                                        |
 | ------------------------------- | -------------------------------------------------------------- |
 | `wallet create`                 | Create an encrypted wallet and print its recovery phrase once. |
-| `wallet import`                 | Import the phrase in `LEASEFI_WALLET_MNEMONIC`.                |
+| `wallet import`                 | Import the phrase in `COP_WALLET_MNEMONIC`.                    |
 | `wallet address --prefix akash` | Show a derived address; `inj` uses Injective derivation.       |
 | `wallet balance [address]`      | Query balances on the configured Akash chain.                  |
 | `fund mint-act <amount> --yes`  | Burn an explicit `uakt` amount to mint ACT.                    |
@@ -60,7 +60,7 @@ bid acceptance, `--bseq`. Use the values returned by the chain.
 ## Combined workflow
 
 ```sh
-leasefi deployment deploy web.yaml \
+cop deployment deploy web.yaml \
   --dseq "$DSEQ" \
   --deposit 500000uact \
   --provider "$PROVIDER" \

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" fill="none" role="img" aria-labelledby="title description">
-  <title id="title">LeaseFi — EVM compatibility bridge and CLI wrapper</title>
-  <desc id="description">LeaseFi CLI banner with wallet, bridge, and deployment commands on a dark terminal panel.</desc>
+  <title id="title">Compute Options Protocol CLI</title>
+  <desc id="description">Compute Options Protocol CLI banner with wallet, bridge, and deployment commands on a dark terminal panel.</desc>
   <!-- Montserrat: SIL Open Font License, see ../../licenses/montserrat-OFL.txt. -->
   <defs>
     <style>
@@ -22,18 +22,18 @@
   <rect width="1200" height="360" rx="22" fill="url(#grid)"/>
   <rect width="1200" height="360" rx="22" fill="url(#glow)"/>
   <rect x=".5" y=".5" width="1199" height="359" rx="21.5" stroke="#ffffff" stroke-opacity=".1"/>
-  <text x="54" y="195" fill="#f6f7fa" font-family="Montserrat, sans-serif" font-size="100" font-weight="600" letter-spacing="-4" textLength="370" lengthAdjust="spacingAndGlyphs">Lease<tspan fill="#B48EF0">Fi</tspan></text>
-  <text x="58" y="246" fill="#a8afbf" font-family="system-ui, -apple-system, sans-serif" font-size="20">EVM compatibility bridge and CLI wrapper</text>
+  <text x="54" y="150" fill="#f6f7fa" font-family="Montserrat, sans-serif" font-size="52" font-weight="600" letter-spacing="-2">Compute Options<tspan x="54" dy="58">Protocol <tspan fill="#B48EF0">CLI</tspan></tspan></text>
+  <text x="58" y="246" fill="#a8afbf" font-family="system-ui, -apple-system, sans-serif" font-size="20">Akash wallets, funding, and deployments</text>
   <rect x="601" y="48" width="542" height="264" rx="12" fill="#0d1118" stroke="#303541"/>
   <path d="M602 91H1142" stroke="#282d38"/>
   <circle cx="624" cy="70" r="5" fill="#FF5F57"/>
   <circle cx="643" cy="70" r="5" fill="#FEBC2E"/>
   <circle cx="662" cy="70" r="5" fill="#28C840"/>
-  <text x="1117" y="75" text-anchor="end" fill="#737e91" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12">~/leasefi</text>
+  <text x="1117" y="75" text-anchor="end" fill="#737e91" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12">~/compute-options-protocol-cli</text>
   <g font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="17">
-    <text x="627" y="134" fill="#c9d1df"><tspan fill="#B48EF0">❯</tspan> leasefi wallet create</text>
-    <text x="627" y="177" fill="#c9d1df"><tspan fill="#B48EF0">❯</tspan> leasefi bridge quote --help</text>
-    <text x="627" y="220" fill="#c9d1df"><tspan fill="#B48EF0">❯</tspan> leasefi deployment --help</text>
+    <text x="627" y="134" fill="#c9d1df"><tspan fill="#B48EF0">❯</tspan> cop wallet create</text>
+    <text x="627" y="177" fill="#c9d1df"><tspan fill="#B48EF0">❯</tspan> cop bridge quote --help</text>
+    <text x="627" y="220" fill="#c9d1df"><tspan fill="#B48EF0">❯</tspan> cop deployment --help</text>
     <text x="627" y="270" fill="#B48EF0">❯</text>
   </g>
   <rect x="649" y="255" width="9" height="18" rx="1" fill="#B48EF0"/>

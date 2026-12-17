@@ -47,8 +47,8 @@ function claimSnapshot(
 }
 
 beforeEach(async () => {
-  profile = await mkdtemp(join(tmpdir(), 'leasefi-claim-role-'));
-  vi.stubEnv('LEASEFI_CONFIG_DIR', profile);
+  profile = await mkdtemp(join(tmpdir(), 'cop-claim-role-'));
+  vi.stubEnv('COP_CONFIG_DIR', profile);
   vi.mocked(readClaimDelivery).mockResolvedValue({
     slotStart: 0n,
     slotEnd: 3600n,

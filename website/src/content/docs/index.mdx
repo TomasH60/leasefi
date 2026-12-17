@@ -1,10 +1,10 @@
 ---
-title: LeaseFi — set up your compute, then deploy
-description: Set up an Akash tenant or local provider, then use LeaseFi to fund and manage deployments.
+title: Compute Options Protocol CLI
+description: Set up an Akash tenant or local provider, then use COP to fund and manage deployments.
 template: splash
 hero:
-  title: LeaseFi — set up your compute, then deploy
-  tagline: Start with the tenant or provider setup. Then use LeaseFi to fund, deploy, and manage your workload.
+  title: Compute Options Protocol CLI
+  tagline: Start with the tenant or provider setup. Then use COP to fund, deploy, and manage your workload.
   actions:
     - text: Set up a tenant
       link: ./guides/tenant-setup/
@@ -22,7 +22,7 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 <CardGrid>
   <LinkCard
     title="Tenant — rent compute"
-    description="Connect to a provider, prepare your wallet and SSH workload, then deploy with LeaseFi."
+    description="Connect to a provider, prepare your wallet and SSH workload, then deploy with COP."
     href="./guides/tenant-setup/"
   />
   <LinkCard
@@ -40,13 +40,13 @@ The walkthrough keeps the detailed commands for the cluster, wallet, certificate
 networking, and SSH container together in numbered chapters. Each step tells you
 which machine to use and what to verify before continuing.
 
-Once the environment is ready, LeaseFi takes over tenant funding, deployment
+Once the environment is ready, COP takes over tenant funding, deployment
 creation, bid selection, manifest upload, monitoring, and cleanup. It does not
 install Kubernetes, run the provider service, or configure host networking.
 
 <CardGrid>
   <LinkCard
-    title="Already set up? Connect LeaseFi"
+    title="Already set up? Connect COP"
     description="Install the CLI and reuse your existing tenant identity, SSH key, and SDL."
     href="./getting-started/"
   />
@@ -60,7 +60,7 @@ install Kubernetes, run the provider service, or configure host networking.
 :::note[Lab scope and development status]
 The setup walkthrough uses the public Akash `sandbox-2` chain with a locally hosted
 Linux provider. It is not a production provider installation guide.
-LeaseFi is under active development; live end-to-end tenant validation is still
+COP is under active development; live end-to-end tenant validation is still
 required. The Sepolia → Osmosis bridge walkthrough is a separate test and does not
 fund an Akash sandbox deployment.
 :::

@@ -92,7 +92,7 @@ export async function deploy(
         Buffer.from(item.certificate.cert).equals(Buffer.from(local.cert)),
     )
   )
-    throw new Error('Run cert create --yes before deploying.');
+    throw new Error('Run cop cert create --yes before deploying.');
   const slot = options.slot;
   const requireOpenSlot = () => {
     if (slot && Date.now() >= slot.end) throw new Error('The delivery window has ended.');

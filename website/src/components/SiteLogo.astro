@@ -1,22 +1,21 @@
 ---
-import banner from '../../../docs/assets/readme-banner.svg?raw';
-
 const { siteTitleHref } = Astro.locals.starlightRoute;
-// Reuse the complete banner wordmark, including its purple Fi accent.
-const logo = banner.slice(
-  banner.indexOf('<text x="54"'),
-  banner.indexOf('<text x="58"'),
-);
 ---
 
-<a href={siteTitleHref} class="site-logo" aria-label="LeaseFi home">
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="50 110 380 94" aria-hidden="true" fill="none">
-    <Fragment set:html={logo} />
-  </svg>
+<a href={siteTitleHref} class="site-logo" aria-label="Compute Options Protocol CLI home">
+  CO<span>P</span>
 </a>
 
 <style>
-  .site-logo { display: inline-flex; align-items: center; width: 8rem; max-width: 100%; }
-  svg { display: block; width: 100%; height: auto; }
-  svg :global(text) { fill: var(--sl-color-white); }
+  .site-logo {
+    display: inline-block;
+    color: var(--sl-color-white);
+    font: 600 2rem/1 Montserrat, sans-serif;
+    letter-spacing: -0.055em;
+    text-decoration: none;
+  }
+
+  .site-logo span {
+    color: #b48ef0;
+  }
 </style>

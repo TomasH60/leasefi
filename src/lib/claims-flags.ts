@@ -15,9 +15,9 @@ export async function readClaimsConnection(flags: {
     ...(flags['evm-rpc'] === undefined ? {} : { evmRpc: flags['evm-rpc'] }),
     ...(flags.registry === undefined ? {} : { optionsRegistry: flags.registry }),
   });
-  if (!evmRpc) throw new Error('Set evm.rpc with leasefi config set or pass --evm-rpc.');
+  if (!evmRpc) throw new Error('Set evm.rpc with cop config set or pass --evm-rpc.');
   if (!optionsRegistry) {
-    throw new Error('Set evm.optionsRegistry with leasefi config set or pass --registry.');
+    throw new Error('Set evm.optionsRegistry with cop config set or pass --registry.');
   }
   return { rpc: evmRpc, registry: getAddress(optionsRegistry) };
 }

@@ -61,7 +61,7 @@ export default class Doctor extends Command {
           )
         )
           throw new Error(
-            'Local certificate is not published or is revoked. Run cert create --yes.',
+            'Local certificate is not published or is revoked. Run cop cert create --yes.',
           );
         return 'Published';
       });

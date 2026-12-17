@@ -60,14 +60,14 @@ let directory: string;
 let output: string[];
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'leasefi-lease-status-'));
+  directory = await mkdtemp(join(tmpdir(), 'cop-lease-status-'));
   vi.stubEnv('HOME', directory);
-  vi.stubEnv('LEASEFI_CONFIG_DIR', directory);
-  vi.stubEnv('LEASEFI_NETWORK', 'sandbox-2');
-  vi.stubEnv('LEASEFI_RPC_URL', 'https://rpc.example.test');
-  vi.stubEnv('LEASEFI_GRPC_URL', 'https://grpc.example.test');
-  vi.stubEnv('LEASEFI_PROVIDER', 'akash1configuredprovider');
-  vi.stubEnv('LEASEFI_WALLET_PASSWORD', '');
+  vi.stubEnv('COP_CONFIG_DIR', directory);
+  vi.stubEnv('COP_NETWORK', 'sandbox-2');
+  vi.stubEnv('COP_RPC_URL', 'https://rpc.example.test');
+  vi.stubEnv('COP_GRPC_URL', 'https://grpc.example.test');
+  vi.stubEnv('COP_PROVIDER', 'akash1configuredprovider');
+  vi.stubEnv('COP_WALLET_PASSWORD', '');
   vi.stubGlobal(
     'fetch',
     vi.fn().mockResolvedValue({
@@ -123,7 +123,7 @@ afterEach(async () => {
 });
 
 function unlockTenantWallet() {
-  vi.stubEnv('LEASEFI_WALLET_PASSWORD', 'test password');
+  vi.stubEnv('COP_WALLET_PASSWORD', 'test password');
   vi.spyOn(WalletService.prototype, 'load').mockResolvedValue({
     address: tenant,
     path: join(directory, 'wallet.json'),
@@ -154,7 +154,7 @@ it('stops at the tenant wallet check when the password is missing', async () => 
   await LeaseStatus.run([leaseId], root);
   expect(output).toContain(`[✓] Akash tenant address recorded · ${tenant}`);
   expect(output).toContain(
-    '[✗] Step 1. Import the prepared wallet · Set LEASEFI_WALLET_PASSWORD to unlock the encrypted wallet.',
+    '[✗] Step 1. Import the prepared wallet · Set COP_WALLET_PASSWORD to unlock the encrypted wallet.',
   );
   expect(output).toContain(
     '  Docs · https://tomash60.github.io/leasefi/use-leasefi/#import-the-prepared-wallet',
@@ -177,7 +177,7 @@ it('checks the claim provider before checking the tenant certificate', async () 
   );
   expect(output).toContain('  [✓] Provider gateway reachable · gRPC port 8444');
   expect(output).toContain(
-    '[✗] Step 3. Prepare LeaseFi’s client certificate · Tenant client certificate is missing. Run leasefi cert create --yes.',
+    '[✗] Step 3. Prepare the client certificate · Tenant client certificate is missing. Run cop cert create --yes.',
   );
   expect(output).toContain('[ ] Step 4. Verify the workload and funds · Blocked by Step 3');
   expect(cert).toHaveBeenCalledExactlyOnceWith(tenant);

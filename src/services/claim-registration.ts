@@ -230,6 +230,7 @@ export async function removeClaimRegistration(leaseId: string): Promise<void> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw leaseNotFound(leaseId, error);
     throw error;
   }
+  await rm(join(dataDirectory(), 'binding-plans', leaseId + '.json'), { force: true });
 }
 
 export async function listClaimRegistrations() {

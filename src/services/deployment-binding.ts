@@ -1,10 +1,11 @@
 import { randomInt } from 'node:crypto';
-import { createPublicClient, fromHex, http, parseAbi, toHex, zeroHash } from 'viem';
+import { createPublicClient, fromHex, http, isAddressEqual, parseAbi, toHex, zeroHash } from 'viem';
 import { readConfig } from './config-service.js';
 import { readClaimRegistration } from './claim-registration.js';
 import { loadSDL } from './sdl-service.js';
 import { sequence } from './tenant-service.js';
 
+const registryAbi = parseAbi(['function claimMarket(uint256 claimId) view returns (address)']);
 const abi = parseAbi([
   'function marketVersion() view returns (uint256)',
   'function gpuModel() view returns (string)',
@@ -56,7 +57,7 @@ export async function readDeploymentBinding(record: Registration) {
   const contract = { address: record.market, abi } as const;
   const version = await client.readContract({ ...contract, functionName: 'marketVersion' });
   if (version < 12n) return { required: false } as const;
-  const [[network, dseq, gseq, manifestHash], name, vramGb] = await Promise.all([
+  const [[network, dseq, gseq, manifestHash], name, vramGb, market] = await Promise.all([
     client.readContract({
       ...contract,
       functionName: 'deploymentBindings',
@@ -64,7 +65,15 @@ export async function readDeploymentBinding(record: Registration) {
     }),
     client.readContract({ ...contract, functionName: 'gpuModel' }),
     client.readContract({ ...contract, functionName: 'gpuVramGb' }),
+    client.readContract({
+      address: record.registry,
+      abi: registryAbi,
+      functionName: 'claimMarket',
+      args: [BigInt(record.claimId)],
+    }),
   ]);
+  if (!isAddressEqual(market, record.market))
+    throw new Error('The saved market does not match the registry for this claim.');
   const model = /^NVIDIA GeForce RTX ([0-9]+) Desktop$/.exec(name);
   if (!model || vramGb === 0)
     throw new Error(`The option GPU profile cannot be mapped to an Akash model: ${name}.`);
@@ -83,7 +92,15 @@ export async function readDeploymentBinding(record: Registration) {
 }
 
 export async function deploymentBindingPlan(leaseId: string, file: string, requestedDseq?: string) {
-  const record = await readClaimRegistration(leaseId);
+  const { plan } = await checkBindingPlan(
+    await readClaimRegistration(leaseId),
+    file,
+    requestedDseq,
+  );
+  return plan;
+}
+
+export async function checkBindingPlan(record: Registration, file: string, requestedDseq?: string) {
   if (record.role !== 'tenant') throw new Error('Prepare the binding with the tenant’s lease ID.');
   const state = await readDeploymentBinding(record);
   if (!state.required) throw new Error('This option market does not support deployment binding.');
@@ -102,12 +119,15 @@ export async function deploymentBindingPlan(leaseId: string, file: string, reque
   )
     throw new Error('This claim is already bound to another deployment or manifest.');
   return {
-    chainId: record.chainId,
-    market: record.market,
-    claimId: record.claimId,
-    network,
-    dseq,
-    gseq: 1,
-    manifestHash,
+    alreadyBound: Boolean(binding),
+    plan: {
+      chainId: record.chainId,
+      market: record.market,
+      claimId: record.claimId,
+      network,
+      dseq,
+      gseq: 1,
+      manifestHash,
+    },
   };
 }

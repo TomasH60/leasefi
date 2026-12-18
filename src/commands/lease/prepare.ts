@@ -1,9 +1,9 @@
 import { Args, Command, Flags } from '@oclif/core';
 import { json } from '../../services/config-service.js';
-import { deploymentBindingPlan } from '../../services/deployment-binding.js';
+import { prepareLeaseBinding } from '../../services/lease-binding.js';
 
 export default class LeasePrepare extends Command {
-  static override description = 'Prepare the deployment binding JSON to sign in the frontend';
+  static override description = 'Validate and save the deployment plan for cop lease bind';
   static override args = {
     leaseId: Args.string({ required: true, description: 'Tenant lease ID' }),
   };
@@ -14,6 +14,6 @@ export default class LeasePrepare extends Command {
 
   async run() {
     const { args, flags } = await this.parse(LeasePrepare);
-    this.log(json(await deploymentBindingPlan(args.leaseId, flags.sdl, flags.dseq)));
+    this.log(json(await prepareLeaseBinding(args.leaseId, flags.sdl, flags.dseq)));
   }
 }

@@ -132,13 +132,28 @@ cop lease prepare "$LEASE_ID" --sdl gpu.yaml
 The SDL must have one placement group requesting exactly one GPU across all
 replicas. COP reads the model and VRAM from the option contract. For the
 current options, request an NVIDIA RTX 5090 with `ram: 32Gi`. Choose `uact` pricing with a cap at least
-as high as the claim rate. The plan includes the Akash network, DSEQ, group 1,
-and Akash's canonical manifest hash. In the frontend, select the claim under
-**Positions**, click **Bind deployment**, paste the plan, and sign with the
-exerciser wallet. Use the same SDL with `cop lease status "$LEASE_ID" --sdl
-gpu.yaml` after the binding confirms. COP uses the bound DSEQ and checks the
-hash before submitting. Retrying `lease prepare` after binding returns the
-original plan when the inputs match.
+as high as the claim rate. COP verifies the EVM chain and checks the claim’s market against the registry.
+Preparation saves the plan and the absolute SDL path in the active profile.
+Review the printed chain, market, claim, Akash network, DSEQ, group and manifest
+hash. Running prepare again before binding replaces the plan and can generate
+a new DSEQ. Use `--dseq` to specify one.
+
+Supply the exerciser's EVM key through `COP_EVM_PRIVATE_KEY` in the signing
+process environment. The CLI uses the options RPC (`evm.rpc` or
+`COP_OPTIONS_RPC_URL`) and signs locally. The account needs native gas funds.
+Do not paste the key into commands or the SDL.
+
+```sh
+cop lease bind "$LEASE_ID"
+cop lease status "$LEASE_ID" --sdl gpu.yaml
+```
+
+Binding rechecks the saved plan against the SDL and claim, prompts for
+confirmation, simulates the transaction, then submits it and verifies the
+stored binding. Use `--yes` for non-interactive submission of a reviewed plan.
+A confirmed binding is permanent. A matching retry returns `already-bound`
+without another transaction. Keep the same SDL for deployment. No Akash
+lease is created by the binding transaction.
 
 Use the LeaseFi provider image from the
 [provider fork](https://github.com/TomasH60/provider-compute-options-protocol).
